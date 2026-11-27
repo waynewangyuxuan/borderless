@@ -1,0 +1,79 @@
+{
+  "slug": "react",
+  "url": "https://react.dev/learn/thinking-in-react",
+  "status": 200,
+  "title": "Thinking in React – React",
+  "lazyGrowth": 0,
+  "metrics": {
+    "lang": "en",
+    "textNodes": 242,
+    "chars": 11498,
+    "elements": 2209,
+    "fonts": [
+      {
+        "v": "\"Optimistic Text\", -apple-system",
+        "share": 0.92
+      },
+      {
+        "v": "\"Optimistic Display\", -apple-system",
+        "share": 0.08
+      }
+    ],
+    "letterSpacing": [
+      {
+        "v": "normal",
+        "share": 1
+      },
+      {
+        "v": "0.325px",
+        "share": 0
+      }
+    ],
+    "lineHeightRatio": [
+      {
+        "v": "1.76",
+        "share": 0.63
+      },
+      {
+        "v": "1.63",
+        "share": 0.27
+      },
+      {
+        "v": "2.31",
+        "share": 0.03
+      },
+      {
+        "v": "1.43",
+        "share": 0.02
+      },
+      {
+        "v": "1.50",
+        "share": 0.02
+      }
+    ],
+    "italicShare": 0.01,
+    "uppercaseShare": 0,
+    "nowrapClipped": 7,
+    "shadowRoots": 0,
+    "iframes": 3,
+    "pseudoTextElements": 0,
+    "stickyWithText": 6,
+    "pre": 7,
+    "inlineCode": 56,
+    "math": 0,
+    "tables": 0,
+    "svgText": 0,
+    "attrText": 99,
+    "framework": [
+      "next"
+    ],
+    "docHeight": 11267
+  },
+  "replace": {
+    "replaced": 242,
+    "newOverflow": 0,
+    "newOverflowSample": [],
+    "docHeightAfter": 10603
+  },
+  "anchorJump": -122
+}

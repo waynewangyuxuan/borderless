@@ -1,0 +1,81 @@
+{
+  "slug": "hf-blog",
+  "url": "https://huggingface.co/blog/agentic-evals",
+  "status": 200,
+  "title": "How to build and maintain an agentic evaluation",
+  "lazyGrowth": 0,
+  "metrics": {
+    "lang": "",
+    "textNodes": 771,
+    "chars": 52183,
+    "elements": 2411,
+    "fonts": [
+      {
+        "v": "Charter, serif",
+        "share": 0.94
+      },
+      {
+        "v": "\"Source Sans Pro\", -apple-system",
+        "share": 0.04
+      },
+      {
+        "v": "Charter, ui-serif",
+        "share": 0.01
+      },
+      {
+        "v": "\"IBM Plex Mono\", ui-monospace",
+        "share": 0.01
+      }
+    ],
+    "letterSpacing": [
+      {
+        "v": "normal",
+        "share": 1
+      }
+    ],
+    "lineHeightRatio": [
+      {
+        "v": "1.78",
+        "share": 0.82
+      },
+      {
+        "v": "1.50",
+        "share": 0.09
+      },
+      {
+        "v": "1.43",
+        "share": 0.03
+      },
+      {
+        "v": "1.60",
+        "share": 0.02
+      },
+      {
+        "v": "1.33",
+        "share": 0.02
+      }
+    ],
+    "italicShare": 0.05,
+    "uppercaseShare": 0,
+    "nowrapClipped": 331,
+    "shadowRoots": 0,
+    "iframes": 10,
+    "pseudoTextElements": 2,
+    "stickyWithText": 2,
+    "pre": 4,
+    "inlineCode": 33,
+    "math": 0,
+    "tables": 2,
+    "svgText": 0,
+    "attrText": 187,
+    "framework": [],
+    "docHeight": 36230
+  },
+  "replace": {
+    "replaced": 771,
+    "newOverflow": 0,
+    "newOverflowSample": [],
+    "docHeightAfter": 33133
+  },
+  "anchorJump": -64
+}

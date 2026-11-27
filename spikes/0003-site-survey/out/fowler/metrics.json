@@ -1,0 +1,69 @@
+{
+  "slug": "fowler",
+  "url": "https://martinfowler.com/articles/microservices.html",
+  "status": 200,
+  "title": "Microservices",
+  "lazyGrowth": 0,
+  "metrics": {
+    "lang": "",
+    "textNodes": 366,
+    "chars": 50673,
+    "elements": 772,
+    "fonts": [
+      {
+        "v": "Lora, serif",
+        "share": 0.99
+      },
+      {
+        "v": "\"Open Sans\", sans-serif",
+        "share": 0.01
+      }
+    ],
+    "letterSpacing": [
+      {
+        "v": "normal",
+        "share": 1
+      }
+    ],
+    "lineHeightRatio": [
+      {
+        "v": "1.60",
+        "share": 1
+      },
+      {
+        "v": "1.00",
+        "share": 0
+      },
+      {
+        "v": "1.50",
+        "share": 0
+      },
+      {
+        "v": "normal",
+        "share": 0
+      }
+    ],
+    "italicShare": 0.02,
+    "uppercaseShare": 0,
+    "nowrapClipped": 0,
+    "shadowRoots": 0,
+    "iframes": 0,
+    "pseudoTextElements": 0,
+    "stickyWithText": 1,
+    "pre": 0,
+    "inlineCode": 0,
+    "math": 0,
+    "tables": 0,
+    "svgText": 0,
+    "attrText": 10,
+    "framework": [],
+    "docHeight": 18728
+  },
+  "replace": {
+    "replaced": 366,
+    "newOverflow": 0,
+    "newOverflowSample": [],
+    "docHeightAfter": 16004
+  },
+  "anchorJump": -42
+}

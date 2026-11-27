@@ -1,0 +1,81 @@
+{
+  "slug": "anthropic-agents",
+  "url": "https://www.anthropic.com/engineering/building-effective-agents",
+  "status": 200,
+  "title": "Building effective AI agents \\ Anthropic",
+  "lazyGrowth": -4,
+  "metrics": {
+    "lang": "en",
+    "textNodes": 209,
+    "chars": 18498,
+    "elements": 636,
+    "fonts": [
+      {
+        "v": "anthropicSerif, \"anthropicSerif Fallback\"",
+        "share": 0.92
+      },
+      {
+        "v": "anthropicSans, \"anthropicSans Fallback\"",
+        "share": 0.08
+      }
+    ],
+    "letterSpacing": [
+      {
+        "v": "normal",
+        "share": 0.95
+      },
+      {
+        "v": "0.13px",
+        "share": 0.05
+      },
+      {
+        "v": "0.198px",
+        "share": 0
+      }
+    ],
+    "lineHeightRatio": [
+      {
+        "v": "1.53",
+        "share": 0.92
+      },
+      {
+        "v": "1.54",
+        "share": 0.05
+      },
+      {
+        "v": "1.20",
+        "share": 0.01
+      },
+      {
+        "v": "1.25",
+        "share": 0.01
+      },
+      {
+        "v": "1.14",
+        "share": 0
+      }
+    ],
+    "italicShare": 0.01,
+    "uppercaseShare": 0,
+    "nowrapClipped": 39,
+    "shadowRoots": 1,
+    "iframes": 1,
+    "pseudoTextElements": 0,
+    "stickyWithText": 2,
+    "pre": 0,
+    "inlineCode": 0,
+    "math": 0,
+    "tables": 0,
+    "svgText": 0,
+    "attrText": 17,
+    "framework": [],
+    "docHeight": 15571
+  },
+  "replace": {
+    "replaced": 209,
+    "newOverflow": 0,
+    "newOverflowSample": [],
+    "docHeightAfter": 14049
+  },
+  "anchorJump": -126
+}

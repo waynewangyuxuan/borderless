@@ -1,0 +1,73 @@
+{
+  "slug": "mdn",
+  "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/overflow-anchor",
+  "status": 200,
+  "title": "overflow-anchor CSS property - CSS | MDN",
+  "lazyGrowth": 0,
+  "metrics": {
+    "lang": "en-US",
+    "textNodes": 461,
+    "chars": 8701,
+    "elements": 4992,
+    "fonts": [
+      {
+        "v": "Inter, sans-serif",
+        "share": 1
+      }
+    ],
+    "letterSpacing": [
+      {
+        "v": "normal",
+        "share": 1
+      },
+      {
+        "v": "0.4px",
+        "share": 0
+      }
+    ],
+    "lineHeightRatio": [
+      {
+        "v": "1.50",
+        "share": 0.82
+      },
+      {
+        "v": "1.75",
+        "share": 0.14
+      },
+      {
+        "v": "1.25",
+        "share": 0.02
+      },
+      {
+        "v": "2.00",
+        "share": 0.01
+      },
+      {
+        "v": "1.00",
+        "share": 0
+      }
+    ],
+    "italicShare": 0,
+    "uppercaseShare": 0,
+    "nowrapClipped": 0,
+    "shadowRoots": 31,
+    "iframes": 0,
+    "pseudoTextElements": 15,
+    "stickyWithText": 3,
+    "pre": 1,
+    "inlineCode": 1034,
+    "math": 0,
+    "tables": 2,
+    "svgText": 0,
+    "attrText": 241,
+    "framework": [],
+    "docHeight": 4328
+  },
+  "replace": {
+    "replaced": 461,
+    "newOverflow": 0,
+    "newOverflowSample": [],
+    "docHeightAfter": 4272
+  },
+  "anchorJump": 0
+}

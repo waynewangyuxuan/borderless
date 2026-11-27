@@ -1,0 +1,69 @@
+{
+  "slug": "rust-book",
+  "url": "https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html",
+  "status": 200,
+  "title": "What is Ownership? - The Rust Programming Language",
+  "lazyGrowth": 0,
+  "metrics": {
+    "lang": "en",
+    "textNodes": 385,
+    "chars": 23632,
+    "elements": 1294,
+    "fonts": [
+      {
+        "v": "\"Open Sans\", sans-serif",
+        "share": 1
+      }
+    ],
+    "letterSpacing": [
+      {
+        "v": "normal",
+        "share": 1
+      }
+    ],
+    "lineHeightRatio": [
+      {
+        "v": "1.45",
+        "share": 0.81
+      },
+      {
+        "v": "1.50",
+        "share": 0.15
+      },
+      {
+        "v": "normal",
+        "share": 0.03
+      },
+      {
+        "v": "1.81",
+        "share": 0.02
+      },
+      {
+        "v": "2.08",
+        "share": 0
+      }
+    ],
+    "italicShare": 0.01,
+    "uppercaseShare": 0,
+    "nowrapClipped": 1,
+    "shadowRoots": 0,
+    "iframes": 0,
+    "pseudoTextElements": 15,
+    "stickyWithText": 3,
+    "pre": 15,
+    "inlineCode": 116,
+    "math": 0,
+    "tables": 0,
+    "svgText": 0,
+    "attrText": 54,
+    "framework": [],
+    "docHeight": 13138
+  },
+  "replace": {
+    "replaced": 385,
+    "newOverflow": 0,
+    "newOverflowSample": [],
+    "docHeightAfter": 12211
+  },
+  "anchorJump": -45
+}

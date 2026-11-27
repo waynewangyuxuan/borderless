@@ -1,0 +1,61 @@
+{
+  "slug": "kubernetes",
+  "url": "https://kubernetes.io/docs/concepts/overview/",
+  "status": 200,
+  "title": "Overview | Kubernetes",
+  "lazyGrowth": 0,
+  "metrics": {
+    "lang": "en",
+    "textNodes": 131,
+    "chars": 10635,
+    "elements": 4885,
+    "fonts": [
+      {
+        "v": "\"Open Sans\", -apple-system",
+        "share": 1
+      }
+    ],
+    "letterSpacing": [
+      {
+        "v": "normal",
+        "share": 1
+      }
+    ],
+    "lineHeightRatio": [
+      {
+        "v": "1.50",
+        "share": 0.99
+      },
+      {
+        "v": "1.20",
+        "share": 0.01
+      },
+      {
+        "v": "1.18",
+        "share": 0
+      }
+    ],
+    "italicShare": 0,
+    "uppercaseShare": 0,
+    "nowrapClipped": 3,
+    "shadowRoots": 0,
+    "iframes": 0,
+    "pseudoTextElements": 0,
+    "stickyWithText": 5,
+    "pre": 0,
+    "inlineCode": 0,
+    "math": 0,
+    "tables": 0,
+    "svgText": 0,
+    "attrText": 48,
+    "framework": [],
+    "docHeight": 5528
+  },
+  "replace": {
+    "replaced": 131,
+    "newOverflow": 0,
+    "newOverflowSample": [],
+    "docHeightAfter": 4788
+  },
+  "anchorJump": -116
+}

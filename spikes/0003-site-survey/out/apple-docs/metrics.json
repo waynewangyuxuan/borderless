@@ -1,0 +1,97 @@
+{
+  "slug": "apple-docs",
+  "url": "https://developer.apple.com/documentation/swiftui/view",
+  "status": 200,
+  "title": "View | Apple Developer Documentation",
+  "lazyGrowth": 0,
+  "metrics": {
+    "lang": "en-US",
+    "textNodes": 422,
+    "chars": 10245,
+    "elements": 3977,
+    "fonts": [
+      {
+        "v": "\"SF Pro Text\", system-ui",
+        "share": 0.74
+      },
+      {
+        "v": "\"SF Pro Text\", \"SF Pro Icons\"",
+        "share": 0.18
+      },
+      {
+        "v": "\"SF Pro Display\", \"SF Pro Icons\"",
+        "share": 0.04
+      },
+      {
+        "v": "\"SF Pro Display\", system-ui",
+        "share": 0.04
+      }
+    ],
+    "letterSpacing": [
+      {
+        "v": "-0.374px",
+        "share": 0.72
+      },
+      {
+        "v": "-0.12px",
+        "share": 0.19
+      },
+      {
+        "v": "0.216px",
+        "share": 0.06
+      },
+      {
+        "v": "0.231px",
+        "share": 0.01
+      },
+      {
+        "v": "-0.224px",
+        "share": 0.01
+      }
+    ],
+    "lineHeightRatio": [
+      {
+        "v": "1.47",
+        "share": 0.72
+      },
+      {
+        "v": "1.33",
+        "share": 0.18
+      },
+      {
+        "v": "1.17",
+        "share": 0.06
+      },
+      {
+        "v": "1.38",
+        "share": 0.01
+      },
+      {
+        "v": "1.43",
+        "share": 0.01
+      }
+    ],
+    "italicShare": 0,
+    "uppercaseShare": 0,
+    "nowrapClipped": 50,
+    "shadowRoots": 0,
+    "iframes": 0,
+    "pseudoTextElements": 21,
+    "stickyWithText": 3,
+    "pre": 3,
+    "inlineCode": 272,
+    "math": 0,
+    "tables": 0,
+    "svgText": 4,
+    "attrText": 44,
+    "framework": [],
+    "docHeight": 13471
+  },
+  "replace": {
+    "replaced": 422,
+    "newOverflow": 0,
+    "newOverflowSample": [],
+    "docHeightAfter": 13100
+  },
+  "anchorJump": -80
+}

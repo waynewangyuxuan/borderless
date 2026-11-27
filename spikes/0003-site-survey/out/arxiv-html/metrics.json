@@ -1,0 +1,81 @@
+{
+  "slug": "arxiv-html",
+  "url": "https://arxiv.org/html/1706.03762v7",
+  "status": 200,
+  "title": "Attention Is All You Need",
+  "lazyGrowth": 0,
+  "metrics": {
+    "lang": "en",
+    "textNodes": 531,
+    "chars": 36542,
+    "elements": 3237,
+    "fonts": [
+      {
+        "v": "rival-sans, sans-serif",
+        "share": 0.96
+      },
+      {
+        "v": "Times",
+        "share": 0.03
+      },
+      {
+        "v": "\"IBM Plex Sans\", -apple-system",
+        "share": 0.01
+      },
+      {
+        "v": "ibm-plex-mono, monospace",
+        "share": 0.01
+      }
+    ],
+    "letterSpacing": [
+      {
+        "v": "normal",
+        "share": 1
+      }
+    ],
+    "lineHeightRatio": [
+      {
+        "v": "1.50",
+        "share": 0.88
+      },
+      {
+        "v": "normal",
+        "share": 0.09
+      },
+      {
+        "v": "1.76",
+        "share": 0.03
+      },
+      {
+        "v": "1.60",
+        "share": 0
+      },
+      {
+        "v": "1.80",
+        "share": 0
+      }
+    ],
+    "italicShare": 0.04,
+    "uppercaseShare": 0,
+    "nowrapClipped": 1,
+    "shadowRoots": 0,
+    "iframes": 0,
+    "pseudoTextElements": 0,
+    "stickyWithText": 3,
+    "pre": 0,
+    "inlineCode": 0,
+    "math": 142,
+    "tables": 10,
+    "svgText": 0,
+    "attrText": 137,
+    "framework": [],
+    "docHeight": 22190
+  },
+  "replace": {
+    "replaced": 531,
+    "newOverflow": 0,
+    "newOverflowSample": [],
+    "docHeightAfter": 21018
+  },
+  "anchorJump": 1
+}

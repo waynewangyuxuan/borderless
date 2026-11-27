@@ -1,0 +1,69 @@
+{
+  "slug": "go-effective",
+  "url": "https://go.dev/doc/effective_go",
+  "status": 200,
+  "title": "Effective Go - The Go Programming Language",
+  "lazyGrowth": 0,
+  "metrics": {
+    "lang": "en",
+    "textNodes": 1118,
+    "chars": 74684,
+    "elements": 1646,
+    "fonts": [
+      {
+        "v": "-apple-system, \"system-ui\"",
+        "share": 1
+      },
+      {
+        "v": "\"Material Icons\"",
+        "share": 0
+      }
+    ],
+    "letterSpacing": [
+      {
+        "v": "normal",
+        "share": 1
+      }
+    ],
+    "lineHeightRatio": [
+      {
+        "v": "1.40",
+        "share": 0.98
+      },
+      {
+        "v": "2.29",
+        "share": 0.01
+      },
+      {
+        "v": "1.56",
+        "share": 0
+      },
+      {
+        "v": "1.00",
+        "share": 0
+      }
+    ],
+    "italicShare": 0,
+    "uppercaseShare": 0,
+    "nowrapClipped": 0,
+    "shadowRoots": 0,
+    "iframes": 0,
+    "pseudoTextElements": 0,
+    "stickyWithText": 5,
+    "pre": 153,
+    "inlineCode": 589,
+    "math": 0,
+    "tables": 1,
+    "svgText": 0,
+    "attrText": 78,
+    "framework": [],
+    "docHeight": 45565
+  },
+  "replace": {
+    "replaced": 1118,
+    "newOverflow": 0,
+    "newOverflowSample": [],
+    "docHeightAfter": 43566
+  },
+  "anchorJump": -67
+}

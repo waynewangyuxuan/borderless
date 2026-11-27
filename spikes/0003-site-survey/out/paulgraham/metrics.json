@@ -1,0 +1,53 @@
+{
+  "slug": "paulgraham",
+  "url": "https://paulgraham.com/greatwork.html",
+  "status": 200,
+  "title": "How to Do Great Work",
+  "lazyGrowth": 0,
+  "metrics": {
+    "lang": "",
+    "textNodes": 270,
+    "chars": 66343,
+    "elements": 815,
+    "fonts": [
+      {
+        "v": "verdana",
+        "share": 1
+      }
+    ],
+    "letterSpacing": [
+      {
+        "v": "normal",
+        "share": 1
+      }
+    ],
+    "lineHeightRatio": [
+      {
+        "v": "normal",
+        "share": 1
+      }
+    ],
+    "italicShare": 0,
+    "uppercaseShare": 0,
+    "nowrapClipped": 0,
+    "shadowRoots": 0,
+    "iframes": 0,
+    "pseudoTextElements": 0,
+    "stickyWithText": 0,
+    "pre": 0,
+    "inlineCode": 0,
+    "math": 0,
+    "tables": 3,
+    "svgText": 0,
+    "attrText": 0,
+    "framework": [],
+    "docHeight": 24300
+  },
+  "replace": {
+    "replaced": 270,
+    "newOverflow": 0,
+    "newOverflowSample": [],
+    "docHeightAfter": 20924
+  },
+  "anchorJump": null
+}

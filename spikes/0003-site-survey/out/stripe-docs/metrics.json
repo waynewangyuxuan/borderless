@@ -1,0 +1,71 @@
+{
+  "slug": "stripe-docs",
+  "url": "https://docs.stripe.com/payments/accept-a-payment",
+  "status": 200,
+  "title": "Accept a payment | Stripe Documentation",
+  "lazyGrowth": 0,
+  "metrics": {
+    "lang": "en-US",
+    "textNodes": 274,
+    "chars": 7287,
+    "elements": 1782,
+    "fonts": [
+      {
+        "v": "-apple-system, \"system-ui\"",
+        "share": 1
+      }
+    ],
+    "letterSpacing": [
+      {
+        "v": "normal",
+        "share": 1
+      }
+    ],
+    "lineHeightRatio": [
+      {
+        "v": "1.63",
+        "share": 0.52
+      },
+      {
+        "v": "1.43",
+        "share": 0.33
+      },
+      {
+        "v": "normal",
+        "share": 0.08
+      },
+      {
+        "v": "1.33",
+        "share": 0.04
+      },
+      {
+        "v": "1.50",
+        "share": 0.02
+      }
+    ],
+    "italicShare": 0,
+    "uppercaseShare": 0.02,
+    "nowrapClipped": 55,
+    "shadowRoots": 0,
+    "iframes": 4,
+    "pseudoTextElements": 0,
+    "stickyWithText": 1,
+    "pre": 5,
+    "inlineCode": 11,
+    "math": 0,
+    "tables": 1,
+    "svgText": 0,
+    "attrText": 75,
+    "framework": [
+      "react-root"
+    ],
+    "docHeight": 900
+  },
+  "replace": {
+    "replaced": 274,
+    "newOverflow": 0,
+    "newOverflowSample": [],
+    "docHeightAfter": 900
+  },
+  "anchorJump": -46
+}

@@ -1,0 +1,81 @@
+{
+  "slug": "tailwind",
+  "url": "https://tailwindcss.com/docs/flex",
+  "status": 200,
+  "title": "flex - Flexbox & Grid - Tailwind CSS",
+  "lazyGrowth": 0,
+  "metrics": {
+    "lang": "en",
+    "textNodes": 291,
+    "chars": 3970,
+    "elements": 1177,
+    "fonts": [
+      {
+        "v": "inter, \"inter Fallback\"",
+        "share": 0.95
+      },
+      {
+        "v": "plexMono, \"plexMono Fallback\"",
+        "share": 0.05
+      }
+    ],
+    "letterSpacing": [
+      {
+        "v": "normal",
+        "share": 0.94
+      },
+      {
+        "v": "1.2px",
+        "share": 0.05
+      },
+      {
+        "v": "-0.75px",
+        "share": 0
+      }
+    ],
+    "lineHeightRatio": [
+      {
+        "v": "1.71",
+        "share": 0.66
+      },
+      {
+        "v": "2.00",
+        "share": 0.26
+      },
+      {
+        "v": "1.33",
+        "share": 0.02
+      },
+      {
+        "v": "1.54",
+        "share": 0.02
+      },
+      {
+        "v": "1.56",
+        "share": 0.02
+      }
+    ],
+    "italicShare": 0,
+    "uppercaseShare": 0.05,
+    "nowrapClipped": 2,
+    "shadowRoots": 1,
+    "iframes": 0,
+    "pseudoTextElements": 0,
+    "stickyWithText": 4,
+    "pre": 7,
+    "inlineCode": 25,
+    "math": 0,
+    "tables": 1,
+    "svgText": 0,
+    "attrText": 16,
+    "framework": [],
+    "docHeight": 4062
+  },
+  "replace": {
+    "replaced": 291,
+    "newOverflow": 0,
+    "newOverflowSample": [],
+    "docHeightAfter": 4006
+  },
+  "anchorJump": null
+}

@@ -1,0 +1,91 @@
+{
+  "slug": "github-docs",
+  "url": "https://docs.github.com/en/actions/writing-workflows/quickstart",
+  "status": 200,
+  "title": "Quickstart for GitHub Actions - GitHub Docs",
+  "lazyGrowth": 0,
+  "metrics": {
+    "lang": "en",
+    "textNodes": 401,
+    "chars": 11248,
+    "elements": 1861,
+    "fonts": [
+      {
+        "v": "\"Mona Sans\", MonaSansFallback",
+        "share": 0.97
+      },
+      {
+        "v": "-apple-system, \"system-ui\"",
+        "share": 0.02
+      },
+      {
+        "v": "\"Mona Sans Mono\", monospace",
+        "share": 0
+      }
+    ],
+    "letterSpacing": [
+      {
+        "v": "normal",
+        "share": 0.55
+      },
+      {
+        "v": "0.21px",
+        "share": 0.44
+      },
+      {
+        "v": "0.15px",
+        "share": 0
+      },
+      {
+        "v": "0.16px",
+        "share": 0
+      }
+    ],
+    "lineHeightRatio": [
+      {
+        "v": "1.60",
+        "share": 0.52
+      },
+      {
+        "v": "1.50",
+        "share": 0.46
+      },
+      {
+        "v": "1.30",
+        "share": 0.01
+      },
+      {
+        "v": "1.20",
+        "share": 0.01
+      },
+      {
+        "v": "1.15",
+        "share": 0.01
+      }
+    ],
+    "italicShare": 0,
+    "uppercaseShare": 0,
+    "nowrapClipped": 6,
+    "shadowRoots": 0,
+    "iframes": 0,
+    "pseudoTextElements": 1,
+    "stickyWithText": 5,
+    "pre": 2,
+    "inlineCode": 16,
+    "math": 0,
+    "tables": 0,
+    "svgText": 0,
+    "attrText": 72,
+    "framework": [
+      "next"
+    ],
+    "docHeight": 6877
+  },
+  "replace": {
+    "replaced": 402,
+    "newOverflow": 0,
+    "newOverflowSample": [],
+    "docHeightAfter": 6442
+  },
+  "anchorJump": -9
+}

@@ -1,0 +1,89 @@
+{
+  "slug": "substack",
+  "url": "https://www.oneusefulthing.org/p/15-times-to-use-ai-and-5-not-to",
+  "status": 200,
+  "title": "15 Times to use AI, and 5 Not to - by Ethan Mollick",
+  "lazyGrowth": 0,
+  "metrics": {
+    "lang": "en",
+    "textNodes": 135,
+    "chars": 10821,
+    "elements": 1035,
+    "fonts": [
+      {
+        "v": "Spectral, serif",
+        "share": 0.8
+      },
+      {
+        "v": "system-ui, -apple-system",
+        "share": 0.16
+      },
+      {
+        "v": "\"SF Pro Display\", -apple-system-headline",
+        "share": 0.03
+      },
+      {
+        "v": "\"SF Compact\", -apple-system",
+        "share": 0.01
+      }
+    ],
+    "letterSpacing": [
+      {
+        "v": "normal",
+        "share": 0.97
+      },
+      {
+        "v": "-0.15px",
+        "share": 0.02
+      },
+      {
+        "v": "0.2px",
+        "share": 0.01
+      }
+    ],
+    "lineHeightRatio": [
+      {
+        "v": "1.60",
+        "share": 0.85
+      },
+      {
+        "v": "1.33",
+        "share": 0.04
+      },
+      {
+        "v": "1.54",
+        "share": 0.03
+      },
+      {
+        "v": "1.43",
+        "share": 0.03
+      },
+      {
+        "v": "1.82",
+        "share": 0.01
+      }
+    ],
+    "italicShare": 0.02,
+    "uppercaseShare": 0.01,
+    "nowrapClipped": 24,
+    "shadowRoots": 0,
+    "iframes": 2,
+    "pseudoTextElements": 0,
+    "stickyWithText": 1,
+    "pre": 0,
+    "inlineCode": 0,
+    "math": 0,
+    "tables": 0,
+    "svgText": 0,
+    "attrText": 58,
+    "framework": [],
+    "docHeight": 8748
+  },
+  "replace": {
+    "replaced": 135,
+    "newOverflow": 0,
+    "newOverflowSample": [],
+    "docHeightAfter": 7974
+  },
+  "anchorJump": -91
+}
