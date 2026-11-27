@@ -56,3 +56,23 @@ export class MarkupError extends Error {}
 export function stripMarkup(text: string): string {
   return text.replace(TOKEN, "");
 }
+
+export function slotsIn(source: string): SlotCounts {
+  const g = new Set<string>();
+  const x = new Set<string>();
+  for (const m of source.matchAll(TOKEN)) {
+    if (m[1]) g.add(m[1]);
+    if (m[3]) x.add(m[3]);
+  }
+  return { g: g.size, x: x.size };
+}
+
+export function isValidTranslation(source: string, translation: string): boolean {
+  try {
+    parseMarkup(translation, slotsIn(source));
+    return true;
+  } catch (err) {
+    if (err instanceof MarkupError) return false;
+    throw err;
+  }
+}

@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { PageDoc, TranslateEvent, TranslateRequest } from "./protocol";
 import type { Settings } from "./settings";
+import { isValidTranslation } from "./markup";
 import { SegmentStream } from "./stream";
 
 function systemPrompt(lang: string): string {
@@ -64,7 +65,8 @@ export async function translate(
   const client = new Anthropic({ apiKey: settings.apiKey, dangerouslyAllowBrowser: true });
   const page = pageText(req.page);
 
-  for (let attempt = 0; attempt < 2 && missing.length; attempt++) {
+  const ATTEMPTS = 2;
+  for (let attempt = 0; attempt < ATTEMPTS && missing.length; attempt++) {
     const wanted = new Set(missing);
     const started = performance.now();
     let firstAt: number | undefined;
@@ -94,10 +96,13 @@ export async function translate(
     for await (const event of stream) {
       if (event.type !== "content_block_delta" || event.delta.type !== "text_delta") continue;
       for (const t of parser.push(event.delta.text)) {
-        if (!wanted.delete(t.id)) continue;
+        if (!wanted.has(t.id)) continue;
+        const valid = isValidTranslation(sourceById.get(t.id) ?? "", t.text);
+        if (!valid && attempt < ATTEMPTS - 1) continue;
+        wanted.delete(t.id);
         firstAt ??= performance.now() - started;
         emit({ type: "segment", id: t.id, text: t.text });
-        void browser.storage.local.set({ [keyById.get(t.id)!]: t.text });
+        if (valid) void browser.storage.local.set({ [keyById.get(t.id)!]: t.text });
       }
     }
     const final = await stream.finalMessage();

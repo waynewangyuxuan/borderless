@@ -1,4 +1,4 @@
-import { MarkupError, parseMarkup, stripMarkup, type Markup } from "./markup";
+import { MarkupError, parseMarkup, type Markup } from "./markup";
 import { slotCounts, type Segment } from "./segment";
 
 const CJK_STACKS: Record<string, { sans: string; serif: string }> = {
@@ -22,37 +22,42 @@ const CJK_STACKS: Record<string, { sans: string; serif: string }> = {
 const GENERIC = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-[a-z-]+)$/i;
 const SERIF_NAMES = /serif|georgia|times|charter|lora|spectral|garamond|merriweather|tiempos|palatino|cambria|baskerville|minion/i;
 
-type SavedStyle = Pick<CSSStyleDeclaration, "fontFamily" | "letterSpacing" | "fontStyle">;
-
 export interface Applied {
-  original: Node[];
-  style: SavedStyle;
-  exact: boolean;
+  current: Node[];
+  wrapperChildren: Node[][];
 }
 
-export function applyTranslation(seg: Segment, translation: string, lang: string): Applied {
-  const original = [...seg.block.childNodes];
-  let exact = true;
-  let nodes: Node[];
-  const clones: HTMLElement[] = [];
+export type SavedStyle = string | null;
+
+// Returns null when the translation's tags don't match the segment: the segment
+// stays in the original language rather than losing a link or a code span.
+export function applyTranslation(seg: Segment, translation: string): Applied | null {
+  let markup: Markup[];
   try {
-    nodes = build(parseMarkup(translation, slotCounts(seg)), seg, clones);
+    markup = parseMarkup(translation, slotCounts(seg));
   } catch (err) {
-    if (!(err instanceof MarkupError)) throw err;
-    exact = false;
-    nodes = [document.createTextNode(stripMarkup(translation) + " "), ...seg.atoms];
+    if (err instanceof MarkupError) return null;
+    throw err;
   }
-  const style = adaptStyle(seg.block, lang);
-  seg.block.replaceChildren(...nodes);
+  const wrapperChildren = seg.wrappers.map((w) => [...w.childNodes]);
+  const marker = document.createComment("");
+  seg.parent.insertBefore(marker, seg.nodes[0]!);
+  const clones: HTMLElement[] = [];
+  const current = build(markup, seg, clones);
+  for (const node of seg.nodes) if (node.parentNode === seg.parent) seg.parent.removeChild(node);
+  marker.replaceWith(...current);
   for (const el of clones) {
     if (getComputedStyle(el).fontStyle === "italic") el.style.fontStyle = "normal";
   }
-  return { original, style, exact };
+  return { current, wrapperChildren };
 }
 
 export function restoreOriginal(seg: Segment, applied: Applied) {
-  seg.block.replaceChildren(...applied.original);
-  Object.assign(seg.block.style, applied.style);
+  const marker = document.createComment("");
+  seg.parent.insertBefore(marker, applied.current[0] ?? null);
+  for (const node of applied.current) if (node.parentNode === seg.parent) seg.parent.removeChild(node);
+  seg.wrappers.forEach((w, i) => w.replaceChildren(...applied.wrapperChildren[i]!));
+  marker.replaceWith(...seg.nodes);
 }
 
 function build(markup: Markup[], seg: Segment, clones: HTMLElement[]): Node[] {
@@ -66,17 +71,23 @@ function build(markup: Markup[], seg: Segment, clones: HTMLElement[]): Node[] {
   });
 }
 
-function adaptStyle(block: HTMLElement, lang: string): SavedStyle {
-  const saved = { fontFamily: block.style.fontFamily, letterSpacing: block.style.letterSpacing, fontStyle: block.style.fontStyle };
+export function adaptStyle(block: HTMLElement, lang: string): SavedStyle {
+  const saved = block.getAttribute("style");
   const cs = getComputedStyle(block);
   const stacks = CJK_STACKS[lang];
   if (stacks) {
     const families = cs.fontFamily.split(",").map((f) => f.trim()).filter(Boolean);
     const named = families.filter((f) => !GENERIC.test(f.replace(/["']/g, "")));
-    const serif = families.some((f) => /^serif$/i.test(f)) || SERIF_NAMES.test(named[0] ?? "") && !/sans/i.test(named[0] ?? "");
+    const first = named[0] ?? "";
+    const serif = families.some((f) => /^serif$/i.test(f)) || (SERIF_NAMES.test(first) && !/sans/i.test(first));
     block.style.fontFamily = [...named, serif ? stacks.serif : stacks.sans].join(", ");
   }
   if (parseFloat(cs.letterSpacing) < 0) block.style.letterSpacing = "normal";
   if (cs.fontStyle === "italic") block.style.fontStyle = "normal";
   return saved;
+}
+
+export function restoreStyle(block: HTMLElement, saved: SavedStyle) {
+  if (saved === null) block.removeAttribute("style");
+  else block.setAttribute("style", saved);
 }

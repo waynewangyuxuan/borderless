@@ -10,7 +10,7 @@ label, summary { font-weight: 600; font-size: 13px; }
 summary { cursor: pointer; color: var(--muted); }
 details[open] summary { margin-bottom: 12px; }
 .row { display: flex; gap: 8px; }
-input, select { flex: 1; height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); font: inherit; outline: none; transition: border-color 0.15s; }
+input, select { height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); font: inherit; outline: none; transition: border-color 0.15s; }
 input:focus, select:focus { border-color: var(--muted); }
 button { height: 38px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--accent); color: var(--accent-fg); font: inherit; font-weight: 600; cursor: pointer; }
 button:disabled { opacity: 0.5; }
@@ -21,3 +21,6 @@ button:disabled { opacity: 0.5; }
 a { color: inherit; }
 .ready { padding: 16px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); display: block; }
 kbd { padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; font: 12px ui-monospace, monospace; }
+[hidden] { display: none !important; }
+select { appearance: none; padding-right: 32px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2378716c' stroke-width='1.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; }
+.row input { flex: 1; }

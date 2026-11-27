@@ -1,20 +1,31 @@
 # MyTranslator
 
-个人版双语网页翻译插件（Chrome MV3）。点图标或按 Alt+A，译文出现在每段原文下面；再按一次全部移除。
+把网页原地换成你的语言。按一下 ⌥A，整页文字变成中文，排版、链接、代码都不动；再按一下回到原文。翻译由 Claude 完成，用你自己的 API key。
 
-引擎：Claude、OpenAI、DeepSeek，用你自己的 API key。
+## 它做得好的地方
 
-## 安装
+- **原位替换**：不是在原文下面塞一段译文，而是让页面看起来本来就是中文。
+- **保留结构**：链接、加粗、行内代码、代码块、数学公式原样保留。
+- **术语不乱翻**：英文技术术语、人名、产品名保持英文，全文译法一致（模型能看到整页上下文）。
+- **中文排版**：衬线字体的页面配宋体，无衬线配苹方；去掉中文斜体和英文标题的负字距。
+- **不跳行**：译文比原文短，页面会变短，但你正在读的那段不会跑掉。
+- **快**：屏幕上能看到的部分先翻；整页内容走 prompt 缓存；翻过的段落永久缓存。
 
-1. 打开 `chrome://extensions`，打开右上角「开发者模式」。
-2. 点「加载已解压的扩展程序」，选这个文件夹。
-3. 右键插件图标 →「选项」，选引擎、填 key，保存。
+## 安装（开发版）
 
-不需要 Node，也没有构建步骤；改完代码在 `chrome://extensions` 点刷新即可。
+```bash
+npm install
+npm run build
+```
+
+然后打开 `chrome://extensions`，开启「开发者模式」，「加载已解压的扩展程序」选 `.output/chrome-mv3`。首次安装会打开设置页，粘贴 Claude API key 并验证即可。
+
+开发时用 `npm run dev`，会自动打开一个带插件的 Chrome 并热更新。
 
 ## 结构
 
-- `src/background.js`：点击图标时注入页面脚本；替页面调用翻译 API，并做内存缓存。
-- `src/engines.js`：三个引擎。Claude 走 Messages API，OpenAI / DeepSeek 走 Chat Completions。
-- `src/content.js`：找段落，进入视口附近才翻译，按批发送，插入译文。
-- `src/options.*`：设置页，key 存在 `chrome.storage.local`。
+- `lib/segment.ts`：把页面切成段，每段内的链接、加粗等记成 `<gN>…</gN>`，代码等不翻的内容记成 `<xN/>`。
+- `lib/translate.ts`：整页作为缓存前缀发给 Claude，按批流式返回 `<t id="N">…</t>`。
+- `lib/render.ts`：按标签重建段落、恢复原文、调整中文字体。
+- `lib/page.ts`：调度批次、按阅读顺序翻译、固定阅读位置。
+- `entrypoints/`：后台、页面脚本（含右下角状态条）、弹出面板、设置页。

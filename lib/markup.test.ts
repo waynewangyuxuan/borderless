@@ -37,3 +37,12 @@ describe("SegmentStream", () => {
     expect(s.push("界</t>")).toEqual([{ id: 4, text: "世界" }]);
   });
 });
+
+describe("isValidTranslation", () => {
+  it("accepts a translation with the same tags and rejects a lost link", async () => {
+    const { isValidTranslation } = await import("./markup");
+    const source = "See <g1>the docs</g1> and <x1/>.";
+    expect(isValidTranslation(source, "参见<g1>文档</g1>和 <x1/>。")).toBe(true);
+    expect(isValidTranslation(source, "参见文档和 <x1/>。")).toBe(false);
+  });
+});

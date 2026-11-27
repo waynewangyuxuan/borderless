@@ -11,9 +11,7 @@ export default defineContentScript({
     const translator = new PageTranslator((s) => pill.show(s));
 
     browser.runtime.onMessage.addListener((msg: TabMessage, _sender, respond) => {
-      if (msg.type === "toggle") translator.toggle().then(respond);
-      else respond(translator.status());
-      return true;
+      respond(msg.type === "toggle" ? translator.toggle() : translator.status());
     });
 
     const { autoSites } = await loadSettings();

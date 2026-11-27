@@ -1,13 +1,13 @@
 import type { Browser } from "wxt/browser";
 import { isInLanguage } from "./lang";
 import { TRANSLATE_PORT, type PageState, type PageStatus, type TranslateEvent, type TranslateRequest } from "./protocol";
-import { applyTranslation, restoreOriginal, type Applied } from "./render";
+import { adaptStyle, applyTranslation, restoreOriginal, restoreStyle, type Applied, type SavedStyle } from "./render";
 import { collectSegments, type Segment } from "./segment";
 import { loadSettings } from "./settings";
 
 const FIRST_BATCH = 30;
 const BATCH = 30;
-const PARALLEL = 5;
+const PARALLEL = 8;
 
 export class PageTranslator {
   private state: PageState = "off";
@@ -16,6 +16,8 @@ export class PageTranslator {
   private segments: Segment[] = [];
   private translations = new Map<number, string>();
   private applied = new Map<number, Applied>();
+  private kept = new Set<number>();
+  private styled = new Map<HTMLElement, SavedStyle>();
   private pending = new Map<number, string>();
   private ports = new Map<Browser.runtime.Port, () => void>();
   private frame = 0;
@@ -24,21 +26,23 @@ export class PageTranslator {
   constructor(private onChange: (status: PageStatus) => void) {}
 
   status(): PageStatus {
-    return { state: this.state, done: this.applied.size, total: this.segments.length, error: this.error };
+    return { state: this.state, done: this.applied.size + this.kept.size, total: this.segments.length, error: this.error };
   }
 
-  async toggle(): Promise<PageStatus> {
-    if (this.state === "off" || this.state === "error") await this.start();
+  toggle(): PageStatus {
+    if (this.state === "off" || this.state === "error") void this.start();
     else this.stop();
     return this.status();
   }
 
   async start() {
-    const settings = await loadSettings();
-    this.lang = settings.target.code;
     this.error = undefined;
-    if (!this.segments.length) this.segments = collectSegments(document.body, (t) => isInLanguage(t, this.lang));
     this.setState("translating");
+    const run = ++this.run;
+    const settings = await loadSettings();
+    if (run !== this.run) return;
+    this.lang = settings.target.code;
+    if (!this.segments.length) this.segments = collectSegments(document.body, (t) => isInLanguage(t, this.lang));
     for (const seg of this.segments) {
       const known = this.translations.get(seg.id);
       if (known !== undefined) this.pending.set(seg.id, known);
@@ -46,7 +50,6 @@ export class PageTranslator {
     this.flush();
     const missing = this.readingOrder().filter((id) => !this.translations.has(id));
     if (!missing.length) return this.finishIfComplete();
-    const run = ++this.run;
     const [first, ...rest] = chunk(missing, FIRST_BATCH, BATCH);
     let firstArrived!: () => void;
     const arrived = new Promise<void>((r) => (firstArrived = r));
@@ -69,7 +72,10 @@ export class PageTranslator {
       const applied = this.applied.get(seg.id);
       if (applied) restoreOriginal(seg, applied);
     }
+    for (const [el, saved] of this.styled) restoreStyle(el, saved);
     this.applied.clear();
+    this.kept.clear();
+    this.styled.clear();
     this.setState("off");
   }
 
@@ -127,12 +133,19 @@ export class PageTranslator {
     const batch = [...this.pending];
     this.pending.clear();
     const byId = new Map(this.segments.map((s) => [s.id, s]));
-    keepReadingPosition(this.segments, () => {
+    const rect = (s: Segment) => rectOf(s, this.applied.get(s.id));
+    keepReadingPosition(this.segments, rect, () => {
       for (const [id, text] of batch) {
         const seg = byId.get(id);
-        if (!seg || this.applied.has(id)) continue;
-        this.applied.set(id, applyTranslation(seg, text, this.lang));
-        seg.block.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
+        if (!seg || this.applied.has(id) || this.kept.has(id)) continue;
+        const applied = applyTranslation(seg, text);
+        if (!applied) {
+          this.kept.add(id);
+          continue;
+        }
+        if (!this.styled.has(seg.parent)) this.styled.set(seg.parent, adaptStyle(seg.parent, this.lang));
+        this.applied.set(id, applied);
+        seg.parent.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
       }
     });
     this.onChange(this.status());
@@ -153,7 +166,7 @@ export class PageTranslator {
   private readingOrder(): number[] {
     const h = innerHeight;
     const scored = this.segments.map((s) => {
-      const top = s.block.getBoundingClientRect().top;
+      const top = rectOf(s).top;
       const rank = top >= -h && top < h * 1.5 ? top : top >= h * 1.5 ? 1e6 + top : 2e6 - top;
       return { id: s.id, rank };
     });
@@ -161,26 +174,47 @@ export class PageTranslator {
   }
 }
 
-function keepReadingPosition(segments: Segment[], write: () => void) {
-  const anchor = readingAnchor(segments);
-  const before = anchor?.getBoundingClientRect().top;
+function rectOf(seg: Segment, applied?: Applied): DOMRect {
+  const nodes = applied?.current ?? seg.nodes;
+  if (nodes.length === seg.parent.childNodes.length) return seg.parent.getBoundingClientRect();
+  const range = document.createRange();
+  range.setStartBefore(nodes[0]!);
+  range.setEndAfter(nodes.at(-1)!);
+  return range.getBoundingClientRect();
+}
+
+function keepReadingPosition(segments: Segment[], rect: (s: Segment) => DOMRect, write: () => void) {
+  const anchor = readingAnchor(segments, rect);
+  const before = anchor && rect(anchor).top;
   write();
   if (!anchor || before === undefined) return;
-  const delta = anchor.getBoundingClientRect().top - before;
-  if (Math.abs(delta) >= 1) scrollerOf(anchor).scrollTop += delta;
+  const scroller = scrollerOf(anchor.parent);
+  let expected = scroller.scrollTop;
+  const correct = () => {
+    if (Math.abs(scroller.scrollTop - expected) > 1) return false;
+    const delta = rect(anchor).top - before;
+    if (Math.abs(delta) >= 1) scroller.scrollBy({ top: delta, behavior: "instant" });
+    expected = scroller.scrollTop;
+    return true;
+  };
+  correct();
+  // Fallback fonts and late layout can still move text after this write; follow them briefly
+  // unless the reader scrolls in the meantime.
+  for (const ms of [50, 200, 600]) setTimeout(correct, ms);
 }
 
 // The paragraph the reader is on: in the main text column, nearest the upper-third reading line.
-function readingAnchor(segments: Segment[]): HTMLElement | undefined {
+function readingAnchor(segments: Segment[], rect: (s: Segment) => DOMRect): Segment | undefined {
   const visible = segments
-    .map((s) => ({ s, r: s.block.getBoundingClientRect() }))
+    .map((s) => ({ s, r: rect(s) }))
     .filter(({ r }) => r.height > 0 && r.bottom > 0 && r.top < innerHeight)
-    .filter(({ s }) => scrollsWithPage(s.block));
+    .filter(({ s }) => scrollsWithPage(s.parent));
   const main = visible.reduce<(typeof visible)[number] | undefined>((a, b) => (!a || b.s.source.length > a.s.source.length ? b : a), undefined);
   if (!main) return undefined;
   const line = innerHeight / 3;
-  const column = visible.filter(({ r }) => Math.abs(r.left - main.r.left) < 48);
-  return column.reduce((a, b) => (Math.abs(b.r.top - line) < Math.abs(a.r.top - line) ? b : a)).s.block;
+  const scroller = scrollerOf(main.s.parent);
+  const column = visible.filter(({ s, r }) => Math.abs(r.left - main.r.left) < 48 && scrollerOf(s.parent) === scroller);
+  return column.reduce((a, b) => (Math.abs(b.r.top - line) < Math.abs(a.r.top - line) ? b : a)).s;
 }
 
 function scrollsWithPage(el: Element): boolean {
