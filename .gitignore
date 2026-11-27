@@ -1,0 +1,6 @@
+node_modules/
+.output/
+.wxt/
+spikes/**/node_modules/
+spikes/**/out/**/*.png
+spikes/**/out/**/*.jpg

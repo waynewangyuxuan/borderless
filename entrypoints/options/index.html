@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh">
+  <head>
+    <meta charset="utf-8" />
+    <title>MyTranslator 设置</title>
+    <meta name="manifest.open_in_tab" content="true" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main>
+      <h1>MyTranslator</h1>
+      <p class="lede">把网页原地换成你的语言。用你自己的 Claude API key，只保存在这台电脑的浏览器里。</p>
+
+      <section>
+        <label for="key">Claude API key</label>
+        <div class="row">
+          <input id="key" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false" />
+          <button id="test">验证</button>
+        </div>
+        <p id="key-status" class="status"></p>
+        <p class="hint">在 <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">Claude Console</a> 创建 key。</p>
+      </section>
+
+      <section>
+        <label for="lang">翻译成</label>
+        <select id="lang"></select>
+      </section>
+
+      <details>
+        <summary>高级</summary>
+        <section>
+          <label for="model">模型</label>
+          <input id="model" type="text" spellcheck="false" />
+          <p class="hint">默认 claude-opus-5-5，质量最好。想更快更便宜可以用 claude-haiku-5-5。</p>
+        </section>
+      </details>
+
+      <section class="ready" id="ready" hidden>
+        <strong>准备好了。</strong> 打开任意英文网页，按 <kbd>⌥A</kbd> 或点浏览器工具栏里的图标。
+      </section>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

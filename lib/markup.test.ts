@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+import { MarkupError, parseMarkup, stripMarkup } from "./markup";
+import { SegmentStream } from "./stream";
+
+describe("parseMarkup", () => {
+  it("rebuilds nested wrappers and atoms in the translated order", () => {
+    const out = parseMarkup("用 <x1/> 调用 <g2>缓存 <g1>API</g1></g2>。", { g: 2, x: 1 });
+    expect(out).toEqual([
+      "用 ",
+      { kind: "x", n: 1 },
+      " 调用 ",
+      { kind: "g", n: 2, children: ["缓存 ", { kind: "g", n: 1, children: ["API"] }] },
+      "。",
+    ]);
+  });
+
+  it.each([
+    ["missing tag", "只有 <g1>一个</g1>", { g: 2, x: 0 }],
+    ["duplicate tag", "<x1/><x1/>", { g: 0, x: 1 }],
+    ["unknown tag", "<g3>多</g3>", { g: 1, x: 0 }],
+    ["crossed tags", "<g1><g2>交</g1></g2>", { g: 2, x: 0 }],
+    ["unclosed tag", "<g1>开", { g: 1, x: 0 }],
+  ])("rejects a %s", (_, text, counts) => {
+    expect(() => parseMarkup(text, counts)).toThrow(MarkupError);
+  });
+
+  it("strips tags for plain text", () => {
+    expect(stripMarkup("a <g1>b</g1> <x1/>c")).toBe("a b c");
+  });
+});
+
+describe("SegmentStream", () => {
+  it("emits each segment once its closing tag arrives, across chunk boundaries", () => {
+    const s = new SegmentStream();
+    expect(s.push('<t id="3">你')).toEqual([]);
+    expect(s.push('好</t>\n<t id="4">世')).toEqual([{ id: 3, text: "你好" }]);
+    expect(s.push("界</t>")).toEqual([{ id: 4, text: "世界" }]);
+  });
+});

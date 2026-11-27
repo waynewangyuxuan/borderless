@@ -1,0 +1,37 @@
+export const TRANSLATE_PORT = "translate";
+
+export interface SourceSegment {
+  id: number;
+  source: string;
+}
+
+export interface PageDoc {
+  url: string;
+  title: string;
+  segments: SourceSegment[];
+}
+
+export interface TranslateRequest {
+  page: PageDoc;
+  ids: number[];
+}
+
+export type TranslateEvent =
+  | { type: "segment"; id: number; text: string }
+  | { type: "done" }
+  | { type: "error"; message: string };
+
+export type PageState = "off" | "translating" | "done" | "error";
+
+export interface PageStatus {
+  state: PageState;
+  done: number;
+  total: number;
+  error?: string;
+}
+
+export type TabMessage = { type: "toggle" } | { type: "status" };
+
+export type WorkerMessage = { type: "test-key"; apiKey: string; model: string };
+
+export type TestKeyResult = { ok: true } | { ok: false; message: string };

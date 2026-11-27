@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh">
+  <head>
+    <meta charset="utf-8" />
+    <title>MyTranslator</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <span class="site" id="site"></span>
+        <a href="#" id="settings" title="设置">设置</a>
+      </header>
+      <button id="toggle" class="primary">翻译此页</button>
+      <p id="hint" class="hint">快捷键 ⌥A</p>
+      <label class="switch">
+        <input type="checkbox" id="auto" />
+        <span class="track"><span class="thumb"></span></span>
+        <span>总是翻译这个网站</span>
+      </label>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
