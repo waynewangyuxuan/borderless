@@ -1,0 +1,12 @@
+.mt-translation {
+  display: block;
+  margin-top: 0.3em;
+  opacity: 0.88;
+}
+.mt-translation.mt-loading {
+  opacity: 0.4;
+}
+.mt-translation.mt-error {
+  color: #c0392b;
+  font-size: 0.85em;
+}
