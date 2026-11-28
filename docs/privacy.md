@@ -26,7 +26,7 @@ Removing the extension deletes all of this.
 
 ## Contact
 
-Open an issue at https://github.com/waynewangyuxuan/mytranslator/issues.
+Open an issue at https://github.com/waynewangyuxuan/borderless/issues.
 
 ---
 
@@ -58,4 +58,4 @@ Open an issue at https://github.com/waynewangyuxuan/mytranslator/issues.
 
 ## 联系
 
-在 https://github.com/waynewangyuxuan/mytranslator/issues 提 issue。
+在 https://github.com/waynewangyuxuan/borderless/issues 提 issue。
