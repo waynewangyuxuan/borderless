@@ -21,8 +21,33 @@ export interface Settings {
   autoSites: string[];
 }
 
-export const DEFAULT_TRANSLATOR = "claude-haiku-5-5";
-export const DEFAULT_REVIEWER = "claude-opus-5-5";
+export const DEFAULT_TRANSLATOR = "deepseek-flash";
+// Review is opt-in: it costs about ten times the translation and mostly fixes
+// wording, not term choices.
+export const DEFAULT_REVIEWER = "";
+
+export type Provider = "deepseek" | "claude";
+
+export const PROVIDER_NAMES: Record<Provider, string> = { deepseek: "DeepSeek", claude: "Claude" };
+
+export function providerOf(model: string): Provider {
+  return model.startsWith("deepseek") ? "deepseek" : "claude";
+}
+
+export function keyOf(settings: Settings, provider: Provider): string {
+  return provider === "deepseek" ? settings.deepseekKey : settings.apiKey;
+}
+
+/** The provider whose key the translator needs but does not have. */
+export function missingKey(settings: Settings): Provider | null {
+  const provider = providerOf(settings.translator);
+  return keyOf(settings, provider) ? null : provider;
+}
+
+/** Review runs only on Claude, and only when a Claude key is there. */
+export function reviews(settings: Settings): boolean {
+  return Boolean(settings.reviewer) && providerOf(settings.reviewer) === "claude" && Boolean(settings.apiKey);
+}
 
 const DEFAULTS: Settings = {
   apiKey: "",

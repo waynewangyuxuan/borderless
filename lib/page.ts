@@ -3,7 +3,7 @@ import { isInLanguage } from "./lang";
 import { TRANSLATE_PORT, type PageState, type PageStatus, type TranslateEvent, type WorkRequest } from "./protocol";
 import { adaptStyle, applyTranslation, restoreOriginal, restoreStyle, type Applied, type SavedStyle } from "./render";
 import { collectSegments, type Segment } from "./segment";
-import { loadSettings } from "./settings";
+import { loadSettings, reviews } from "./settings";
 
 const FIRST_BATCH = 30;
 const BATCH = 30;
@@ -51,7 +51,7 @@ export class PageTranslator {
     const settings = await loadSettings();
     if (run !== this.run) return;
     this.lang = settings.target.code;
-    this.reviewing = Boolean(settings.reviewer);
+    this.reviewing = reviews(settings);
     if (!this.segments.length) this.segments = collectSegments(document.body, (t) => isInLanguage(t, this.lang));
     for (const seg of this.segments) {
       const known = this.translations.get(seg.id);

@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { applyEdits, applyTerms, type Corrections, type Edit } from "./corrections";
 import { isValidTranslation } from "./markup";
 import type { PageDoc, TranslateEvent } from "./protocol";
-import type { Settings } from "./settings";
+import { PROVIDER_NAMES, missingKey, providerOf, reviews, type Provider, type Settings } from "./settings";
 import { SegmentStream } from "./stream";
 import { polish } from "./typography";
 
@@ -113,16 +113,14 @@ export async function translate(page: PageDoc, ids: number[], settings: Settings
   let missing: number[] = [];
   for (const id of ids) {
     const hit = cached[keys.get(id)!] as CacheEntry | undefined;
-    if (hit?.t) emit({ type: "segment", id, text: hit.t, reviewed: Boolean(settings.reviewer) && hit.r === settings.reviewer });
+    if (hit?.t) emit({ type: "segment", id, text: hit.t, reviewed: reviews(settings) && hit.r === settings.reviewer });
     else missing.push(id);
   }
   if (!missing.length) return emit({ type: "done" });
-  if (!settings.apiKey && !settings.translator.startsWith("deepseek")) return emit({ type: "error", message: "请先在设置里填写 Claude API key" });
+  const lacking = missingKey(settings);
+  if (lacking) return emit({ type: "error", message: `请先在设置里填写 ${PROVIDER_NAMES[lacking]} API key` });
 
-  const stream = settings.translator.startsWith("deepseek")
-    ? deepseekStreamer(page, settings, signal)
-    : claudeStreamer(page, settings, signal);
-  if (!stream) return emit({ type: "error", message: "请先在设置里填写 DeepSeek API key" });
+  const stream = providerOf(settings.translator) === "deepseek" ? deepseekStreamer(page, settings, signal) : claudeStreamer(page, settings, signal);
 
   const ATTEMPTS = 3;
   for (let attempt = 0; attempt < ATTEMPTS && missing.length; attempt++) {
@@ -201,8 +199,7 @@ interface DeepSeekChunk {
   usage?: { prompt_cache_hit_tokens?: number; prompt_cache_miss_tokens?: number; completion_tokens?: number };
 }
 
-function deepseekStreamer(page: PageDoc, settings: Settings, signal: AbortSignal): Streamer | null {
-  if (!settings.deepseekKey) return null;
+function deepseekStreamer(page: PageDoc, settings: Settings, signal: AbortSignal): Streamer {
   const system = translatorPrompt(settings.target.name);
   const pageBlock = pageText(page);
   return async function* (ids, what, firstAt) {
@@ -256,7 +253,7 @@ export async function review(
   emit: Emit,
   signal: AbortSignal,
 ): Promise<void> {
-  if (!settings.reviewer || !ids.length) return emit({ type: "done" });
+  if (!reviews(settings) || !ids.length) return emit({ type: "done" });
   const client = new Anthropic({ apiKey: settings.apiKey, dangerouslyAllowBrowser: true });
   const sources = new Map(page.segments.map((s) => [s.id, s.source]));
   const listed = Object.entries(translations).map(([id, t]) => `<t id="${id}">${t}</t>`).join("\n");
@@ -310,7 +307,11 @@ export async function review(
   emit({ type: "done" });
 }
 
-export async function testKey(apiKey: string, model: string): Promise<void> {
-  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
-  await client.models.retrieve(model);
+export async function testKey(provider: Provider, apiKey: string): Promise<void> {
+  if (provider === "claude") {
+    await new Anthropic({ apiKey, dangerouslyAllowBrowser: true }).models.list({ limit: 1 });
+    return;
+  }
+  const res = await fetch("https://api.deepseek.com/models", { headers: { authorization: `Bearer ${apiKey}` } });
+  if (!res.ok) throw Object.assign(new Error(`DeepSeek ${res.status}`), { status: res.status });
 }

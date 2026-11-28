@@ -1,6 +1,6 @@
 # MyTranslator
 
-把网页原地换成你的语言。按一下 ⌥A，整页文字变成中文，排版、链接、代码都不动；再按一下回到原文。翻译由 Claude 完成，用你自己的 API key。
+把网页原地换成你的语言。按一下 ⌥A，整页文字变成中文，排版、链接、代码都不动；再按一下回到原文。默认用 DeepSeek 翻译（一篇长文几分钱人民币），也可以换成 Claude；用你自己的 API key。
 
 ## 它做得好的地方
 
@@ -18,14 +18,14 @@ npm install
 npm run build
 ```
 
-然后打开 `chrome://extensions`，开启「开发者模式」，「加载已解压的扩展程序」选 `.output/chrome-mv3`。首次安装会打开设置页，粘贴 Claude API key 并验证即可。
+然后打开 `chrome://extensions`，开启「开发者模式」，「加载已解压的扩展程序」选 `.output/chrome-mv3`。首次安装会打开设置页，粘贴 DeepSeek API key 并验证即可。想要更高质量，可以在「高级」里填 Claude key，把翻译模型换成 Claude，或打开校对。
 
 开发时用 `npm run dev`，会自动打开一个带插件的 Chrome 并热更新。
 
 ## 结构
 
 - `lib/segment.ts`：把页面切成段，每段内的链接、加粗等记成 `<gN>…</gN>`，代码等不翻的内容记成 `<xN/>`。
-- `lib/translate.ts`：整页作为缓存前缀发给 Claude，按批流式返回 `<t id="N">…</t>`。
+- `lib/translate.ts`：整页作为缓存前缀发给模型（DeepSeek 或 Claude），按批流式返回 `<t id="N">…</t>`。
 - `lib/render.ts`：按标签重建段落、恢复原文、调整中文字体。
 - `lib/page.ts`：调度批次、按阅读顺序翻译、固定阅读位置。
 - `entrypoints/`：后台、页面脚本（含右下角状态条）、弹出面板、设置页。

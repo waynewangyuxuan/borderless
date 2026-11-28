@@ -1,5 +1,5 @@
 import type { PageStatus, TabMessage } from "@/lib/protocol";
-import { loadSettings, updateSettings } from "@/lib/settings";
+import { PROVIDER_NAMES, loadSettings, missingKey, updateSettings } from "@/lib/settings";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const toggle = $<HTMLButtonElement>("toggle");
@@ -36,8 +36,9 @@ async function init() {
     e.preventDefault();
     void browser.runtime.openOptionsPage();
   });
-  if (!settings.apiKey) {
-    toggle.textContent = "先设置 Claude API key";
+  const lacking = missingKey(settings);
+  if (lacking) {
+    toggle.textContent = `先设置 ${PROVIDER_NAMES[lacking]} API key`;
     toggle.addEventListener("click", () => void browser.runtime.openOptionsPage());
     return;
   }

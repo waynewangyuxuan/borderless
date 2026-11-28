@@ -1,10 +1,10 @@
 import { TRANSLATE_PORT, type TestKeyResult, type TranslateEvent, type WorkRequest, type WorkerMessage } from "@/lib/protocol";
-import { loadSettings } from "@/lib/settings";
+import { loadSettings, missingKey } from "@/lib/settings";
 import { review, testKey, translate } from "@/lib/translate";
 
 export default defineBackground(() => {
   browser.runtime.onInstalled.addListener(async ({ reason }) => {
-    if (reason === "install" && !(await loadSettings()).apiKey) await browser.runtime.openOptionsPage();
+    if (reason === "install" && missingKey(await loadSettings())) await browser.runtime.openOptionsPage();
   });
 
   browser.commands.onCommand.addListener(async (command) => {
@@ -33,7 +33,7 @@ export default defineBackground(() => {
 
   browser.runtime.onMessage.addListener((msg: WorkerMessage, _sender, respond) => {
     if (msg.type !== "test-key") return;
-    testKey(msg.apiKey, msg.model)
+    testKey(msg.provider, msg.apiKey)
       .then(() => respond({ ok: true } satisfies TestKeyResult))
       .catch((err) => respond({ ok: false, message: describe(err) } satisfies TestKeyResult));
     return true;
@@ -46,7 +46,7 @@ function describe(err: unknown): string {
     if (status === 401) return "API key 无效";
     if (status === 404) return "找不到这个模型";
     if (status === 429) return "请求太频繁，稍后再试";
-    if (status === 529 || status === 503) return "Claude 暂时过载，稍后再试";
+    if (status === 529 || status === 503) return "服务暂时过载，稍后再试";
   }
   return err instanceof Error ? err.message.slice(0, 160) : String(err);
 }

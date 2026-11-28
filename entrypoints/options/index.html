@@ -9,16 +9,16 @@
   <body>
     <main>
       <h1>MyTranslator</h1>
-      <p class="lede">把网页原地换成你的语言。用你自己的 Claude API key，只保存在这台电脑的浏览器里。</p>
+      <p class="lede">把网页原地换成你的语言。用你自己的 API key，只保存在这台电脑的浏览器里；网页正文会发给你选的模型服务商。</p>
 
       <section>
-        <label for="key">Claude API key</label>
+        <label for="deepseek-key">DeepSeek API key</label>
         <div class="row">
-          <input id="key" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false" />
-          <button id="test">验证</button>
+          <input id="deepseek-key" type="password" placeholder="sk-…" autocomplete="off" spellcheck="false" />
+          <button id="deepseek-test">验证</button>
         </div>
-        <p id="key-status" class="status"></p>
-        <p class="hint">在 <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">Claude Console</a> 创建 key。</p>
+        <p id="deepseek-status" class="status"></p>
+        <p class="hint">在 <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">DeepSeek 开放平台</a> 创建 key。一篇长文大约几分钱人民币。</p>
       </section>
 
       <section>
@@ -31,17 +31,21 @@
         <section>
           <label for="translator">翻译模型</label>
           <input id="translator" type="text" spellcheck="false" />
-          <p class="hint">默认 claude-haiku-5-5：先快速出整页译文。</p>
+          <p class="hint">默认 deepseek-flash。也可以填 Claude 模型，比如 claude-opus-5-5（贵约 20 倍）。</p>
         </section>
         <section>
-          <label for="deepseek-key">DeepSeek API key（可选）</label>
-          <input id="deepseek-key" type="password" placeholder="sk-…" autocomplete="off" spellcheck="false" />
-          <p class="hint">翻译模型填 deepseek-flash 或 deepseek-v4-pro 时使用。</p>
+          <label for="claude-key">Claude API key（可选）</label>
+          <div class="row">
+            <input id="claude-key" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false" />
+            <button id="claude-test">验证</button>
+          </div>
+          <p id="claude-status" class="status"></p>
+          <p class="hint">用 Claude 翻译或校对时需要。在 <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">Claude Console</a> 创建。</p>
         </section>
         <section>
           <label for="reviewer">校对模型</label>
-          <input id="reviewer" type="text" spellcheck="false" />
-          <p class="hint">默认 claude-opus-5-5：只读不写，指出该改的词句，由插件替换。留空则不校对。</p>
+          <input id="reviewer" type="text" spellcheck="false" placeholder="留空则不校对" />
+          <p class="hint">比如 claude-sonnet-5-5：通读译文，指出该改的词句，由插件替换。费用约为翻译的 5–10 倍。</p>
         </section>
       </details>
 

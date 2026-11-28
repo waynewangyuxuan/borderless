@@ -1,55 +1,62 @@
 import type { TestKeyResult, WorkerMessage } from "@/lib/protocol";
-import { DEFAULT_TRANSLATOR, LANGUAGES, loadSettings, updateSettings } from "@/lib/settings";
+import { DEFAULT_TRANSLATOR, LANGUAGES, keyOf, loadSettings, missingKey, updateSettings, type Provider } from "@/lib/settings";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const key = $<HTMLInputElement>("key");
-const test = $<HTMLButtonElement>("test");
-const status = $("key-status");
 const lang = $<HTMLSelectElement>("lang");
 const translator = $<HTMLInputElement>("translator");
 const reviewer = $<HTMLInputElement>("reviewer");
-const deepseekKey = $<HTMLInputElement>("deepseek-key");
 const ready = $("ready");
 
-function say(text: string, kind: "ok" | "bad" | "" = "") {
-  status.textContent = text;
-  status.className = `status ${kind}`;
+const FIELD: Record<Provider, "deepseekKey" | "apiKey"> = { deepseek: "deepseekKey", claude: "apiKey" };
+
+async function showReady() {
+  ready.hidden = Boolean(missingKey(await loadSettings()));
 }
 
-async function verify() {
-  const apiKey = key.value.trim();
-  if (!apiKey) return say("");
-  test.disabled = true;
-  say("验证中…");
-  const msg: WorkerMessage = { type: "test-key", apiKey, model: translator.value.trim() || DEFAULT_TRANSLATOR };
-  const result: TestKeyResult = await browser.runtime.sendMessage(msg);
-  test.disabled = false;
-  if (result.ok) {
-    await updateSettings({ apiKey });
+/** A key field saves only after its key is verified. */
+function keyField(provider: Provider, saved: string) {
+  const input = $<HTMLInputElement>(`${provider}-key`);
+  const button = $<HTMLButtonElement>(`${provider}-test`);
+  const status = $(`${provider}-status`);
+  const say = (text: string, kind: "ok" | "bad" | "" = "") => {
+    status.textContent = text;
+    status.className = `status ${kind}`;
+  };
+  const verify = async () => {
+    const apiKey = input.value.trim();
+    if (!apiKey) return say("");
+    button.disabled = true;
+    say("验证中…");
+    const msg: WorkerMessage = { type: "test-key", provider, apiKey };
+    const result: TestKeyResult = await browser.runtime.sendMessage(msg);
+    button.disabled = false;
+    if (!result.ok) return say(result.message, "bad");
+    await updateSettings({ [FIELD[provider]]: apiKey });
     say("Key 可用，已保存", "ok");
-    ready.hidden = false;
-  } else {
-    say(result.message, "bad");
-  }
+    await showReady();
+  };
+  input.value = saved;
+  if (saved) say("已保存", "ok");
+  button.addEventListener("click", verify);
+  input.addEventListener("keydown", (e) => e.key === "Enter" && verify());
 }
 
 async function init() {
   const s = await loadSettings();
-  key.value = s.apiKey;
+  keyField("deepseek", keyOf(s, "deepseek"));
+  keyField("claude", keyOf(s, "claude"));
   translator.value = s.translator;
   reviewer.value = s.reviewer;
-  deepseekKey.value = s.deepseekKey;
   for (const l of LANGUAGES) lang.add(new Option(l.label, l.code));
   lang.value = s.target.code;
-  ready.hidden = !s.apiKey;
-  if (s.apiKey) say("已保存", "ok");
+  await showReady();
 
-  test.addEventListener("click", verify);
-  key.addEventListener("keydown", (e) => e.key === "Enter" && verify());
   lang.addEventListener("change", () => updateSettings({ target: LANGUAGES.find((l) => l.code === lang.value)! }));
-  translator.addEventListener("change", () => updateSettings({ translator: translator.value.trim() || DEFAULT_TRANSLATOR }));
+  translator.addEventListener("change", async () => {
+    await updateSettings({ translator: translator.value.trim() || DEFAULT_TRANSLATOR });
+    await showReady();
+  });
   reviewer.addEventListener("change", () => updateSettings({ reviewer: reviewer.value.trim() }));
-  deepseekKey.addEventListener("change", () => updateSettings({ deepseekKey: deepseekKey.value.trim() }));
 }
 
 void init();

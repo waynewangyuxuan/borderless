@@ -31,6 +31,6 @@ export interface PageStatus {
 
 export type TabMessage = { type: "toggle" } | { type: "status" };
 
-export type WorkerMessage = { type: "test-key"; apiKey: string; model: string };
+export type WorkerMessage = { type: "test-key"; provider: "deepseek" | "claude"; apiKey: string };
 
 export type TestKeyResult = { ok: true } | { ok: false; message: string };
