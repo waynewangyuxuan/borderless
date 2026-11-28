@@ -26,7 +26,7 @@ function render(status: PageStatus | undefined) {
     return;
   }
   toggle.disabled = false;
-  toggle.textContent = LABELS[status.state];
+  toggle.textContent = status.state === "error" && status.done ? "显示原文" : LABELS[status.state];
   hint.textContent = status.state === "error" ? status.error ?? "" : status.state === "translating" ? `${status.done}/${status.total} 段` : "快捷键 ⌥A";
 }
 

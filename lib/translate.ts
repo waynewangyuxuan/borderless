@@ -143,7 +143,7 @@ export async function translate(page: PageDoc, ids: number[], settings: Settings
     setTimeout(() => warmups.delete(warmKey), 4 * 60 * 1000);
   }
 
-  const ATTEMPTS = 2;
+  const ATTEMPTS = 3;
   for (let attempt = 0; attempt < ATTEMPTS && missing.length; attempt++) {
     const wanted = new Set(missing);
     const started = performance.now();
@@ -175,7 +175,10 @@ export async function translate(page: PageDoc, ids: number[], settings: Settings
     if (final.stop_reason === "refusal") return emit({ type: "error", message: "Claude 拒绝翻译这部分内容" });
     missing = [...wanted];
   }
-  if (missing.length) return emit({ type: "error", message: `${missing.length} 段没有返回译文` });
+  if (missing.length === ids.length) return emit({ type: "error", message: "没有返回译文，请稍后重试" });
+  // Segments the model kept skipping stay in the original language.
+  for (const id of missing) emit({ type: "segment", id, text: sources.get(id) ?? "", reviewed: true });
+  if (missing.length) console.info(`[mytranslator] ${missing.length} segments left in the original after ${ATTEMPTS} attempts`);
   emit({ type: "done" });
 }
 

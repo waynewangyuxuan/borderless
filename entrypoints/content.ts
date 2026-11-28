@@ -39,7 +39,7 @@ class StatusPill {
     host.classList.toggle("pulse", s.state === "reviewing");
     if (s.state === "translating") this.label.textContent = `翻译中 ${s.done}/${s.total}`;
     else if (s.state === "reviewing") this.label.textContent = "校对中…";
-    else if (s.state === "error") this.label.textContent = `翻译失败：${s.error ?? "未知错误"} · 点此重试`;
+    else if (s.state === "error") this.label.textContent = `翻译失败：${s.error ?? "未知错误"} · ${s.done ? "点此看原文" : "点此重试"}`;
     else {
       this.label.textContent = "已翻译 · 点此看原文 ⌥A";
       this.hideTimer = window.setTimeout(() => host.classList.add("rest"), 2200);

@@ -37,7 +37,8 @@ export class PageTranslator {
   }
 
   toggle(): PageStatus {
-    if (this.state === "off" || this.state === "error") void this.start();
+    const retry = this.state === "error" && !this.applied.size;
+    if (this.state === "off" || retry) void this.start();
     else this.stop();
     return this.status();
   }
