@@ -1,0 +1,102 @@
+/* Shared look for extension pages: paper, ink, one ember accent. Fonts are OFL (Geist, Instrument Serif). */
+@font-face { font-family: "Geist"; font-weight: 100 900; font-display: swap; src: url("@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2-variations"); }
+@font-face { font-family: "Geist Mono"; font-weight: 100 900; font-display: swap; src: url("@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2") format("woff2-variations"); }
+@font-face { font-family: "Instrument Serif"; font-style: normal; font-display: swap; src: url("@fontsource/instrument-serif/files/instrument-serif-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Instrument Serif"; font-style: italic; font-display: swap; src: url("@fontsource/instrument-serif/files/instrument-serif-latin-400-italic.woff2") format("woff2"); }
+
+:root {
+  color-scheme: light dark;
+  --sans: "Geist", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", sans-serif;
+  --serif: "Instrument Serif", "Songti SC", "Noto Serif CJK SC", Georgia, serif;
+  --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --paper: #f5f1ea;
+  --card: #fffdf8;
+  --ink: #1d1913;
+  --ink-2: #4a433a;
+  --muted: #8b8276;
+  --line: rgba(29, 25, 19, 0.09);
+  --line-strong: rgba(29, 25, 19, 0.16);
+  --ember: #c4622d;
+  --ember-soft: rgba(196, 98, 45, 0.14);
+  --ok: #3d7a57;
+  --bad: #b3432c;
+  --btn: linear-gradient(180deg, #2e2820 0%, #17130e 100%);
+  --btn-fg: #f8f3ea;
+  --shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset, 0 1px 2px rgba(29, 25, 19, 0.04), 0 8px 24px -12px rgba(29, 25, 19, 0.12);
+  --grain-opacity: 0.05;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #12100d;
+    --card: #1b1814;
+    --ink: #efe8dd;
+    --ink-2: #c9c0b3;
+    --muted: #8a8174;
+    --line: rgba(239, 232, 221, 0.08);
+    --line-strong: rgba(239, 232, 221, 0.16);
+    --ember: #e08550;
+    --ember-soft: rgba(224, 133, 80, 0.16);
+    --ok: #79c093;
+    --bad: #ef8a72;
+    --btn: linear-gradient(180deg, #f6efe4 0%, #ddd3c4 100%);
+    --btn-fg: #17130e;
+    --shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 8px 24px -12px rgba(0, 0, 0, 0.5);
+    --grain-opacity: 0.07;
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 14px/1.55 var(--sans);
+  font-feature-settings: "ss01", "cv11";
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Paper grain. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 100;
+  opacity: var(--grain-opacity);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.icon-spinner { animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+button.ink {
+  border: 0;
+  border-radius: 10px;
+  background: var(--btn);
+  color: var(--btn-fg);
+  font: 500 14px/1 var(--sans);
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.14) inset, 0 1px 2px rgba(0, 0, 0, 0.18), 0 6px 16px -6px rgba(29, 25, 19, 0.35);
+  transition: transform 0.08s ease, box-shadow 0.2s ease, opacity 0.2s;
+}
+button.ink:hover { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.14) inset, 0 1px 2px rgba(0, 0, 0, 0.18), 0 10px 22px -8px rgba(29, 25, 19, 0.45); }
+button.ink:active { transform: translateY(1px) scale(0.99); }
+button.ink:disabled { opacity: 0.45; cursor: default; transform: none; }
+
+kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--card);
+  color: var(--ink-2);
+  font: 500 11px/1.4 var(--mono);
+}
+html { background: var(--paper); min-height: 100%; }

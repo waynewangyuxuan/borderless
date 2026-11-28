@@ -1,3 +1,4 @@
+import { icon, type IconName } from "@/lib/icons";
 import type { TestKeyResult, WorkerMessage } from "@/lib/protocol";
 import { DEFAULT_TRANSLATOR, LANGUAGES, keyOf, loadSettings, updateSettings, type Provider } from "@/lib/settings";
 
@@ -13,29 +14,31 @@ function keyField(provider: Provider, saved: string) {
   const input = $<HTMLInputElement>(`${provider}-key`);
   const button = $<HTMLButtonElement>(`${provider}-test`);
   const status = $(`${provider}-status`);
-  const say = (text: string, kind: "ok" | "bad" | "" = "") => {
-    status.textContent = text;
+  const say = (text: string, kind: "ok" | "bad" | "" = "", glyph?: IconName) => {
+    status.innerHTML = glyph ? icon(glyph, 14) : "";
+    status.append(text);
     status.className = `status ${kind}`;
   };
   const verify = async () => {
     const apiKey = input.value.trim();
     if (!apiKey) return say("");
     button.disabled = true;
-    say("验证中…");
+    say("", "", "spinner");
     const msg: WorkerMessage = { type: "test-key", provider, apiKey };
     const result: TestKeyResult = await browser.runtime.sendMessage(msg);
     button.disabled = false;
-    if (!result.ok) return say(result.message, "bad");
+    if (!result.ok) return say(result.message, "bad", "alert");
     await updateSettings({ [FIELD[provider]]: apiKey });
-    say("Key 可用，已保存", "ok");
+    say("", "ok", "check");
   };
   input.value = saved;
-  if (saved) say("已保存", "ok");
+  if (saved) say("", "ok", "check");
   button.addEventListener("click", verify);
   input.addEventListener("keydown", (e) => e.key === "Enter" && verify());
 }
 
 async function init() {
+  for (const i of document.querySelectorAll<HTMLElement>("i[data-icon]")) i.innerHTML = icon(i.dataset.icon as IconName, 15);
   const s = await loadSettings();
   keyField("deepseek", keyOf(s, "deepseek"));
   keyField("claude", keyOf(s, "claude"));

@@ -8,40 +8,44 @@
   </head>
   <body>
     <main>
-      <h1>MyTranslator</h1>
+      <h1>My<em>Translator</em></h1>
 
+      <div class="panel">
       <section>
-        <label for="deepseek-key">DeepSeek API key</label>
+        <label for="deepseek-key"><i data-icon="key"></i>DeepSeek API key</label>
         <div class="row">
           <input id="deepseek-key" type="password" placeholder="sk-…" autocomplete="off" spellcheck="false" />
-          <button id="deepseek-test">验证</button>
+          <button class="ink" id="deepseek-test" title="验证" aria-label="验证"><i data-icon="check"></i></button>
         </div>
         <p id="deepseek-status" class="status"></p>
       </section>
 
       <section>
-        <label for="lang">翻译成</label>
+        <label for="lang"><i data-icon="globe"></i>翻译成</label>
         <select id="lang"></select>
       </section>
+      </div>
 
       <details>
-        <summary>高级</summary>
+        <summary><i data-icon="settings"></i>高级</summary>
+        <div class="panel">
         <section>
-          <label for="translator">翻译模型</label>
-          <input id="translator" type="text" spellcheck="false" />
+          <label for="translator"><i data-icon="translate"></i>翻译模型</label>
+          <input id="translator" class="mono" type="text" spellcheck="false" />
         </section>
         <section>
-          <label for="claude-key">Claude API key</label>
+          <label for="claude-key"><i data-icon="key"></i>Claude API key</label>
           <div class="row">
             <input id="claude-key" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false" />
-            <button id="claude-test">验证</button>
+            <button class="ink" id="claude-test" title="验证" aria-label="验证"><i data-icon="check"></i></button>
           </div>
           <p id="claude-status" class="status"></p>
         </section>
         <section>
-          <label for="reviewer">校对模型</label>
-          <input id="reviewer" type="text" spellcheck="false" />
+          <label for="reviewer"><i data-icon="review"></i>校对模型</label>
+          <input id="reviewer" class="mono" type="text" spellcheck="false" placeholder="—" />
         </section>
+        </div>
       </details>
     </main>
     <script type="module" src="./main.ts"></script>

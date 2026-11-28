@@ -8,15 +8,15 @@
   <body>
     <main>
       <header>
-        <span class="site" id="site"></span>
-        <a href="#" id="settings" title="设置">设置</a>
+        <span class="brand"><span class="mark">My<em>T</em></span><span class="site" id="site"></span></span>
+        <a href="#" id="settings" title="设置" aria-label="设置"></a>
       </header>
-      <button id="toggle" class="primary">翻译此页</button>
-      <p id="hint" class="hint">快捷键 ⌥A</p>
+      <button id="toggle" class="ink"></button>
+      <p id="hint" class="hint"><kbd>⌥A</kbd></p>
       <label class="switch">
         <input type="checkbox" id="auto" />
+        <span class="auto-icon" id="auto-icon"></span><span class="text">总是翻译</span>
         <span class="track"><span class="thumb"></span></span>
-        <span>总是翻译这个网站</span>
       </label>
     </main>
     <script type="module" src="./main.ts"></script>
