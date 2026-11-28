@@ -9,6 +9,7 @@ const auto = $<HTMLInputElement>("auto");
 const LABELS: Record<PageStatus["state"], string> = {
   off: "翻译此页",
   translating: "翻译中… 点击显示原文",
+  reviewing: "校对中… 点击显示原文",
   done: "显示原文",
   error: "重试",
 };

@@ -14,16 +14,19 @@ export const LANGUAGES: TargetLanguage[] = [
 
 export interface Settings {
   apiKey: string;
-  model: string;
+  translator: string;
+  reviewer: string;
   target: TargetLanguage;
   autoSites: string[];
 }
 
-export const DEFAULT_MODEL = "claude-opus-5-5";
+export const DEFAULT_TRANSLATOR = "claude-haiku-5-5";
+export const DEFAULT_REVIEWER = "claude-opus-5-5";
 
 const DEFAULTS: Settings = {
   apiKey: "",
-  model: DEFAULT_MODEL,
+  translator: DEFAULT_TRANSLATOR,
+  reviewer: DEFAULT_REVIEWER,
   target: LANGUAGES[0]!,
   autoSites: [],
 };

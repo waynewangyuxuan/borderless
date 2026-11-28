@@ -36,7 +36,9 @@ class StatusPill {
     host.classList.remove("rest");
     const pct = s.total ? Math.round((s.done / s.total) * 100) : 0;
     this.bar.style.width = `${s.state === "translating" ? pct : 100}%`;
+    host.classList.toggle("pulse", s.state === "reviewing");
     if (s.state === "translating") this.label.textContent = `翻译中 ${s.done}/${s.total}`;
+    else if (s.state === "reviewing") this.label.textContent = "校对中…";
     else if (s.state === "error") this.label.textContent = `翻译失败：${s.error ?? "未知错误"} · 点此重试`;
     else {
       this.label.textContent = "已翻译 · 点此看原文 ⌥A";
@@ -63,6 +65,8 @@ class StatusPill {
         .bar { height: 100%; width: 0; border-radius: 2px; background: #f5f5f4; transition: width 0.3s ease; }
         :host([data-state="error"]) button { background: rgba(153, 27, 27, 0.9); }
         :host([data-state="done"]) .track { display: none; }
+        :host(.pulse) .bar { animation: pulse 1.4s ease-in-out infinite; }
+        @keyframes pulse { 50% { opacity: 0.35; } }
         :host(.rest) button { max-width: 12px; height: 12px; padding: 0; opacity: 0.45; }
         :host(.rest) button:hover { max-width: 360px; height: auto; padding: 9px 14px 8px; opacity: 1; }
         :host(.rest) .label { white-space: nowrap; }

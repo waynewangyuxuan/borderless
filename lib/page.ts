@@ -1,6 +1,6 @@
 import type { Browser } from "wxt/browser";
 import { isInLanguage } from "./lang";
-import { TRANSLATE_PORT, type PageState, type PageStatus, type TranslateEvent, type TranslateRequest } from "./protocol";
+import { TRANSLATE_PORT, type PageState, type PageStatus, type TranslateEvent, type WorkRequest } from "./protocol";
 import { adaptStyle, applyTranslation, restoreOriginal, restoreStyle, type Applied, type SavedStyle } from "./render";
 import { collectSegments, type Segment } from "./segment";
 import { loadSettings } from "./settings";
@@ -9,12 +9,18 @@ const FIRST_BATCH = 30;
 const BATCH = 30;
 const PARALLEL = 8;
 
+interface Translation {
+  text: string;
+  reviewed: boolean;
+}
+
 export class PageTranslator {
   private state: PageState = "off";
   private error: string | undefined;
   private lang = "zh-CN";
+  private reviewing = false;
   private segments: Segment[] = [];
-  private translations = new Map<number, string>();
+  private translations = new Map<number, Translation>();
   private applied = new Map<number, Applied>();
   private kept = new Set<number>();
   private styled = new Map<HTMLElement, SavedStyle>();
@@ -42,20 +48,29 @@ export class PageTranslator {
     const settings = await loadSettings();
     if (run !== this.run) return;
     this.lang = settings.target.code;
+    this.reviewing = Boolean(settings.reviewer);
     if (!this.segments.length) this.segments = collectSegments(document.body, (t) => isInLanguage(t, this.lang));
     for (const seg of this.segments) {
       const known = this.translations.get(seg.id);
-      if (known !== undefined) this.pending.set(seg.id, known);
+      if (known) this.pending.set(seg.id, known.text);
     }
     this.flush();
     const missing = this.readingOrder().filter((id) => !this.translations.has(id));
-    if (!missing.length) return this.finishIfComplete();
-    const [first, ...rest] = chunk(missing, FIRST_BATCH, BATCH);
-    let firstArrived!: () => void;
-    const arrived = new Promise<void>((r) => (firstArrived = r));
-    const firstDone = this.request(first!, run, firstArrived).then(firstArrived);
-    await arrived;
-    await Promise.all([firstDone, runLimited(rest.map((ids) => () => this.request(ids, run)), PARALLEL)]);
+    let firstReview = Promise.resolve();
+    if (missing.length) {
+      const [first, ...rest] = chunk(missing, FIRST_BATCH, BATCH);
+      let firstArrived!: () => void;
+      const arrived = new Promise<void>((r) => (firstArrived = r));
+      const firstDone = this.request({ kind: "translate", page: this.page(), ids: first! }, run, firstArrived).then(() => {
+        firstArrived();
+        firstReview = this.reviewUnreviewed(run, first!);
+      });
+      await arrived;
+      await Promise.all([firstDone, runLimited(rest.map((ids) => () => this.request({ kind: "translate", page: this.page(), ids }, run)), PARALLEL)]);
+    }
+    if (run !== this.run || this.state === "error") return;
+    this.setState(this.reviewing ? "reviewing" : "translating");
+    await Promise.all([firstReview, this.reviewUnreviewed(run)]);
     this.finishIfComplete();
   }
 
@@ -79,16 +94,34 @@ export class PageTranslator {
     this.setState("off");
   }
 
-  private request(ids: number[], run: number, onFirst?: () => void): Promise<void> {
-    if (this.state !== "translating" || run !== this.run) return Promise.resolve();
-    const req: TranslateRequest = {
-      page: {
-        url: location.href,
-        title: document.title,
-        segments: this.segments.map((s) => ({ id: s.id, source: s.source })),
-      },
-      ids,
+  private inFlightReview = new Set<number>();
+
+  private reviewUnreviewed(run: number, only?: number[]): Promise<void> {
+    if (!this.reviewing) return Promise.resolve();
+    const scope = only ?? this.segments.map((s) => s.id);
+    const ids = scope.filter((id) => {
+      const t = this.translations.get(id);
+      return t && !t.reviewed && !this.inFlightReview.has(id);
+    });
+    if (!ids.length) return Promise.resolve();
+    for (const id of ids) this.inFlightReview.add(id);
+    const translations: Record<number, string> = {};
+    for (const [id, t] of this.translations) translations[id] = t.text;
+    return this.request({ kind: "review", page: this.page(), ids, translations }, run).finally(() => {
+      for (const id of ids) this.inFlightReview.delete(id);
+    });
+  }
+
+  private page() {
+    return {
+      url: location.href,
+      title: document.title,
+      segments: this.segments.map((s) => ({ id: s.id, source: s.source })),
     };
+  }
+
+  private request(req: WorkRequest, run: number, onFirst?: () => void): Promise<void> {
+    if (this.state === "off" || this.state === "error" || run !== this.run) return Promise.resolve();
     return new Promise((resolve) => {
       const port = browser.runtime.connect({ name: TRANSLATE_PORT });
       const end = () => {
@@ -99,14 +132,17 @@ export class PageTranslator {
       port.onMessage.addListener((e: TranslateEvent) => {
         onFirst?.();
         if (e.type === "segment") {
-          this.translations.set(e.id, e.text);
-          if (this.state === "translating") {
+          const before = this.translations.get(e.id);
+          this.translations.set(e.id, { text: e.text, reviewed: e.reviewed });
+          if (before?.text !== e.text && this.state !== "off") {
             this.pending.set(e.id, e.text);
             this.schedule();
           }
         } else if (e.type === "error") {
-          this.error = e.message;
-          this.setState("error");
+          if (req.kind === "translate") {
+            this.error = e.message;
+            this.setState("error");
+          }
           port.disconnect();
           end();
         } else {
@@ -137,7 +173,11 @@ export class PageTranslator {
     keepReadingPosition(this.segments, rect, () => {
       for (const [id, text] of batch) {
         const seg = byId.get(id);
-        if (!seg || this.applied.has(id) || this.kept.has(id)) continue;
+        if (!seg) continue;
+        const previous = this.applied.get(id);
+        if (previous) restoreOriginal(seg, previous);
+        this.applied.delete(id);
+        this.kept.delete(id);
         const applied = applyTranslation(seg, text);
         if (!applied) {
           this.kept.add(id);
@@ -145,16 +185,15 @@ export class PageTranslator {
         }
         if (!this.styled.has(seg.parent)) this.styled.set(seg.parent, adaptStyle(seg.parent, this.lang));
         this.applied.set(id, applied);
-        seg.parent.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
+        seg.parent.animate([{ opacity: previous ? 0.7 : 0.4 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
       }
     });
     this.onChange(this.status());
-    this.finishIfComplete();
   }
 
   private finishIfComplete() {
     const complete = !this.pending.size && this.segments.every((s) => this.translations.has(s.id));
-    if (this.state === "translating" && complete) this.setState("done");
+    if ((this.state === "translating" || this.state === "reviewing") && complete) this.setState("done");
   }
 
   private setState(state: PageState) {

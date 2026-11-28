@@ -11,17 +11,16 @@ export interface PageDoc {
   segments: SourceSegment[];
 }
 
-export interface TranslateRequest {
-  page: PageDoc;
-  ids: number[];
-}
+export type WorkRequest =
+  | { kind: "translate"; page: PageDoc; ids: number[] }
+  | { kind: "review"; page: PageDoc; ids: number[]; translations: Record<number, string> };
 
 export type TranslateEvent =
-  | { type: "segment"; id: number; text: string }
+  | { type: "segment"; id: number; text: string; reviewed: boolean }
   | { type: "done" }
   | { type: "error"; message: string };
 
-export type PageState = "off" | "translating" | "done" | "error";
+export type PageState = "off" | "translating" | "reviewing" | "done" | "error";
 
 export interface PageStatus {
   state: PageState;

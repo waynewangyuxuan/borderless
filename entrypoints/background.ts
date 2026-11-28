@@ -1,6 +1,6 @@
-import { TRANSLATE_PORT, type TestKeyResult, type TranslateEvent, type TranslateRequest, type WorkerMessage } from "@/lib/protocol";
+import { TRANSLATE_PORT, type TestKeyResult, type TranslateEvent, type WorkRequest, type WorkerMessage } from "@/lib/protocol";
 import { loadSettings } from "@/lib/settings";
-import { testKey, translate } from "@/lib/translate";
+import { review, testKey, translate } from "@/lib/translate";
 
 export default defineBackground(() => {
   browser.runtime.onInstalled.addListener(async ({ reason }) => {
@@ -17,12 +17,14 @@ export default defineBackground(() => {
     if (port.name !== TRANSLATE_PORT) return;
     const abort = new AbortController();
     port.onDisconnect.addListener(() => abort.abort());
-    port.onMessage.addListener(async (req: TranslateRequest) => {
+    port.onMessage.addListener(async (req: WorkRequest) => {
       const emit = (e: TranslateEvent) => {
         if (!abort.signal.aborted) port.postMessage(e);
       };
       try {
-        await translate(req, await loadSettings(), emit, abort.signal);
+        const settings = await loadSettings();
+        if (req.kind === "translate") await translate(req.page, req.ids, settings, emit, abort.signal);
+        else await review(req.page, req.ids, req.translations, settings, emit, abort.signal);
       } catch (err) {
         if (!abort.signal.aborted) emit({ type: "error", message: describe(err) });
       }

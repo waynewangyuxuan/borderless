@@ -1,15 +1,19 @@
 import Anthropic from "@anthropic-ai/sdk";
-import type { PageDoc, TranslateEvent, TranslateRequest } from "./protocol";
-import type { Settings } from "./settings";
+import { applyEdits, applyTerms, type Corrections, type Edit } from "./corrections";
 import { isValidTranslation } from "./markup";
+import type { PageDoc, TranslateEvent } from "./protocol";
+import type { Settings } from "./settings";
 import { SegmentStream } from "./stream";
+import { polish } from "./typography";
 
-function systemPrompt(lang: string): string {
-  return `You translate web pages into ${lang} for a reader who wants to read quickly in their own language.
+type Emit = (e: TranslateEvent) => void;
 
-The page is given in full as numbered segments <s id="N">…</s>, in reading order. Use the whole page as context so each translation fits its surroundings and the same term is rendered the same way everywhere.
+interface CacheEntry {
+  t: string;
+  r: string;
+}
 
-How to translate:
+const RULES = (lang: string) => `How to translate:
 - Translate every requested segment completely and naturally, the way a native ${lang} technical writer would write it. Never summarize, merge or skip.
 - When the source is English, keep technical terms in English (API and library names, protocols, and jargon that ${lang} engineers normally leave untranslated). Translate ordinary words.
 - When the source is another language, use the most common ${lang} rendering of each term; if there is none, pick one rendering from context and use it consistently.
@@ -18,52 +22,126 @@ How to translate:
 
 Inline tags:
 - <gN>…</gN> wraps formatted text such as a link or bold words. Keep each one exactly once with the same N, around the words that correspond to it; move it to wherever those words fall in ${lang} word order.
-- <xN/> stands for content that is not translated (code, images, nested blocks). Keep each one exactly once with the same N, at the matching position.
+- <xN/> stands for content that is not translated (code, images, nested blocks). Keep each one exactly once with the same N, at the matching position.`;
+
+function translatorPrompt(lang: string): string {
+  return `You translate web pages into ${lang} for a reader who wants to read quickly in their own language.
+
+The page is given in full as numbered segments <s id="N">…</s>, in reading order. Use the whole page as context so each translation fits its surroundings and the same term is rendered the same way everywhere.
+
+${RULES(lang)}
 
 Reply with one line per requested segment, in the order requested, and nothing else:
 <t id="N">translation</t>`;
 }
+
+function reviewerPrompt(lang: string): string {
+  return `You are the reviewing editor for a machine translation of a web page into ${lang}. The page source comes first as numbered segments, then the current translations. Find what a careful bilingual reader would fix and return it as exact, minimal edits. Do not retranslate segments that are fine.
+
+The translator was told:
+${RULES(lang)}
+
+Fix: mistranslations, omissions and additions; wrong numbers or names; terms the rules say to keep in English that were translated; one term rendered different ways across the page; names translated that should stay as written; phrasing so unnatural it slows reading.
+Leave alone: acceptable stylistic choices, and punctuation or spacing between scripts (fixed automatically afterwards).
+
+Return JSON:
+- terms: page-wide rules. "variants" are exact strings that appear in the translations and should all become "use". Only phrases that mean the same thing everywhere on this page, never single characters.
+- edits: "id" of a segment under review, "find" an exact substring of its current translation (short, but unique within it), "replace" the corrected text. Keep every <gN>, </gN> and <xN/> intact.
+Return empty lists when nothing needs fixing.`;
+}
+
+const REVIEW_SCHEMA = {
+  type: "object",
+  properties: {
+    terms: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { variants: { type: "array", items: { type: "string" } }, use: { type: "string" } },
+        required: ["variants", "use"],
+        additionalProperties: false,
+      },
+    },
+    edits: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { id: { type: "integer" }, find: { type: "string" }, replace: { type: "string" } },
+        required: ["id", "find", "replace"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["terms", "edits"],
+  additionalProperties: false,
+};
 
 function pageText(page: PageDoc): string {
   const body = page.segments.map((s) => `<s id="${s.id}">${s.source}</s>`).join("\n");
   return `<page title="${page.title.replace(/"/g, "'")}" url="${page.url}">\n${body}\n</page>`;
 }
 
-function usesServerFallback(model: string): boolean {
-  return /^claude-(opus-5|fable-5|sonnet-5-5)/.test(model);
+function fallbackOptions(model: string) {
+  return /^claude-(opus-5|fable-5|sonnet-5-5)/.test(model)
+    ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }
+    : {};
 }
 
-async function cacheKeys(model: string, lang: string, sources: string[]): Promise<string[]> {
-  return Promise.all(
-    sources.map(async (s) => {
-      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${model}\n${lang}\n${s}`));
-      return "t:" + [...new Uint8Array(digest).slice(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
-    }),
+function logUsage(what: string, started: number, u: Anthropic.Beta.BetaUsage, extra = "") {
+  console.info(
+    `[mytranslator] ${what}: done ${Math.round(performance.now() - started)}ms${extra}, ` +
+      `in ${u.input_tokens} cache-read ${u.cache_read_input_tokens ?? 0} cache-write ${u.cache_creation_input_tokens ?? 0} out ${u.output_tokens}`,
   );
 }
 
-export async function translate(
-  req: TranslateRequest,
-  settings: Settings,
-  emit: (e: TranslateEvent) => void,
-  signal: AbortSignal,
-): Promise<void> {
-  const sourceById = new Map(req.page.segments.map((s) => [s.id, s.source]));
-  const keys = await cacheKeys(settings.model, settings.target.code, req.ids.map((id) => sourceById.get(id) ?? ""));
-  const keyById = new Map(req.ids.map((id, i) => [id, keys[i]!]));
-  const cached = await browser.storage.local.get(keys);
+async function cacheKey(settings: Settings, source: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${settings.translator}\n${settings.target.code}\n${source}`));
+  return "t:" + [...new Uint8Array(digest).slice(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function store(key: string, entry: CacheEntry) {
+  void browser.storage.local.set({ [key]: entry });
+}
+
+const warmups = new Map<string, Promise<unknown>>();
+
+export async function translate(page: PageDoc, ids: number[], settings: Settings, emit: Emit, signal: AbortSignal): Promise<void> {
+  const sources = new Map(page.segments.map((s) => [s.id, s.source]));
+  const keys = new Map(await Promise.all(ids.map(async (id) => [id, await cacheKey(settings, sources.get(id) ?? "")] as const)));
+  const cached = await browser.storage.local.get([...keys.values()]);
 
   let missing: number[] = [];
-  for (const id of req.ids) {
-    const hit = cached[keyById.get(id)!];
-    if (typeof hit === "string") emit({ type: "segment", id, text: hit });
+  for (const id of ids) {
+    const hit = cached[keys.get(id)!] as CacheEntry | undefined;
+    if (hit?.t) emit({ type: "segment", id, text: hit.t, reviewed: Boolean(settings.reviewer) && hit.r === settings.reviewer });
     else missing.push(id);
   }
   if (!missing.length) return emit({ type: "done" });
   if (!settings.apiKey) return emit({ type: "error", message: "请先在设置里填写 Claude API key" });
 
   const client = new Anthropic({ apiKey: settings.apiKey, dangerouslyAllowBrowser: true });
-  const page = pageText(req.page);
+  const base = {
+    model: settings.translator,
+    output_config: { effort: "low" as const },
+    system: translatorPrompt(settings.target.name),
+    ...fallbackOptions(settings.translator),
+  };
+  const pageBlock = { type: "text" as const, text: pageText(page), cache_control: { type: "ephemeral" as const } };
+
+  // Batches of one page share the page as a cached prefix. Parallel batches would each
+  // write that cache, so the first batch also pre-warms it and later ones wait for that.
+  const warmKey = `${settings.translator}\n${page.url}\n${page.segments.length}`;
+  const warm = warmups.get(warmKey);
+  if (warm) await warm;
+  else {
+    const started = performance.now();
+    const p = client.beta.messages
+      .create({ ...base, max_tokens: 0, messages: [{ role: "user", content: [pageBlock, { type: "text", text: "warmup" }] }] }, { signal })
+      .then((m) => logUsage("prewarm", started, m.usage))
+      .catch(() => warmups.delete(warmKey));
+    warmups.set(warmKey, p);
+    setTimeout(() => warmups.delete(warmKey), 4 * 60 * 1000);
+  }
 
   const ATTEMPTS = 2;
   for (let attempt = 0; attempt < ATTEMPTS && missing.length; attempt++) {
@@ -72,49 +150,94 @@ export async function translate(
     let firstAt: number | undefined;
     const stream = client.beta.messages.stream(
       {
-        model: settings.model,
+        ...base,
         max_tokens: 64000,
-        output_config: { effort: "low" },
-        system: systemPrompt(settings.target.name),
-        messages: [
-          {
-            role: "user",
-            content: [
-              { type: "text", text: page, cache_control: { type: "ephemeral" } },
-              { type: "text", text: `Translate these segments: ${missing.join(", ")}` },
-            ],
-          },
-        ],
-        ...(usesServerFallback(settings.model)
-          ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }
-          : {}),
+        messages: [{ role: "user", content: [pageBlock, { type: "text", text: `Translate these segments: ${missing.join(", ")}` }] }],
       },
       { signal },
     );
-
     const parser = new SegmentStream();
     for await (const event of stream) {
       if (event.type !== "content_block_delta" || event.delta.type !== "text_delta") continue;
       for (const t of parser.push(event.delta.text)) {
         if (!wanted.has(t.id)) continue;
-        const valid = isValidTranslation(sourceById.get(t.id) ?? "", t.text);
+        const text = polish(t.text, settings.target.code);
+        const valid = isValidTranslation(sources.get(t.id) ?? "", text);
         if (!valid && attempt < ATTEMPTS - 1) continue;
         wanted.delete(t.id);
         firstAt ??= performance.now() - started;
-        emit({ type: "segment", id: t.id, text: t.text });
-        if (valid) void browser.storage.local.set({ [keyById.get(t.id)!]: t.text });
+        emit({ type: "segment", id: t.id, text, reviewed: false });
+        if (valid) store(keys.get(t.id)!, { t: text, r: "" });
       }
     }
     const final = await stream.finalMessage();
-    const u = final.usage;
-    console.info(
-      `[mytranslator] ${missing.length} segments: first ${Math.round(firstAt ?? -1)}ms, done ${Math.round(performance.now() - started)}ms, ` +
-        `in ${u.input_tokens} cache-read ${u.cache_read_input_tokens ?? 0} cache-write ${u.cache_creation_input_tokens ?? 0} out ${u.output_tokens}`,
-    );
+    logUsage(`${missing.length} segments`, started, final.usage, `, first ${Math.round(firstAt ?? -1)}ms`);
     if (final.stop_reason === "refusal") return emit({ type: "error", message: "Claude 拒绝翻译这部分内容" });
     missing = [...wanted];
   }
   if (missing.length) return emit({ type: "error", message: `${missing.length} 段没有返回译文` });
+  emit({ type: "done" });
+}
+
+export async function review(
+  page: PageDoc,
+  ids: number[],
+  translations: Record<number, string>,
+  settings: Settings,
+  emit: Emit,
+  signal: AbortSignal,
+): Promise<void> {
+  if (!settings.reviewer || !ids.length) return emit({ type: "done" });
+  const client = new Anthropic({ apiKey: settings.apiKey, dangerouslyAllowBrowser: true });
+  const sources = new Map(page.segments.map((s) => [s.id, s.source]));
+  const listed = Object.entries(translations).map(([id, t]) => `<t id="${id}">${t}</t>`).join("\n");
+  const started = performance.now();
+  const message = await client.beta.messages.create(
+    {
+      model: settings.reviewer,
+      max_tokens: 16000,
+      output_config: { effort: "low", format: { type: "json_schema", schema: REVIEW_SCHEMA } },
+      system: reviewerPrompt(settings.target.name),
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: pageText(page), cache_control: { type: "ephemeral" } },
+            {
+              type: "text",
+              text: `<translations>\n${listed}\n</translations>\n\nSegments under review: ${ids.join(", ")}. The other translations are context; term rules may cover them too.`,
+            },
+          ],
+        },
+      ],
+      ...fallbackOptions(settings.reviewer),
+    },
+    { signal },
+  );
+  if (message.stop_reason === "refusal") return emit({ type: "done" });
+  const corrections = JSON.parse(message.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("")) as Corrections;
+
+  const underReview = new Set(ids);
+  const editsById = new Map<number, Edit[]>();
+  for (const e of corrections.edits) if (underReview.has(e.id)) editsById.set(e.id, [...(editsById.get(e.id) ?? []), e]);
+  let changed = 0;
+  for (const [key, before] of Object.entries(translations)) {
+    const id = Number(key);
+    const source = sources.get(id) ?? "";
+    const after = polish(applyEdits(applyTerms(before, corrections.terms), editsById.get(id) ?? []), settings.target.code);
+    const final = after !== before && isValidTranslation(source, after) ? after : before;
+    if (final !== before) changed++;
+    if (final !== before || underReview.has(id)) {
+      emit({ type: "segment", id, text: final, reviewed: true });
+      store(await cacheKey(settings, source), { t: final, r: settings.reviewer });
+    }
+  }
+  logUsage(
+    `review ${ids.length} segments`,
+    started,
+    message.usage,
+    `, ${corrections.terms.length} terms, ${corrections.edits.length} edits, ${changed} changed`,
+  );
   emit({ type: "done" });
 }
 

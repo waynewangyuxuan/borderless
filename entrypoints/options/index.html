@@ -29,9 +29,14 @@
       <details>
         <summary>高级</summary>
         <section>
-          <label for="model">模型</label>
-          <input id="model" type="text" spellcheck="false" />
-          <p class="hint">默认 claude-opus-5-5，质量最好。想更快更便宜可以用 claude-haiku-5-5。</p>
+          <label for="translator">翻译模型</label>
+          <input id="translator" type="text" spellcheck="false" />
+          <p class="hint">默认 claude-haiku-5-5：先快速出整页译文。</p>
+        </section>
+        <section>
+          <label for="reviewer">校对模型</label>
+          <input id="reviewer" type="text" spellcheck="false" />
+          <p class="hint">默认 claude-opus-5-5：只读不写，指出该改的词句，由插件替换。留空则不校对。</p>
         </section>
       </details>
 
