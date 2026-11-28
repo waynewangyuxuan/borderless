@@ -19,6 +19,7 @@ export class PageTranslator {
   private error: string | undefined;
   private lang = "zh-CN";
   private reviewing = false;
+  private settled = false;
   private segments: Segment[] = [];
   private translations = new Map<number, Translation>();
   private applied = new Map<number, Applied>();
@@ -43,6 +44,7 @@ export class PageTranslator {
 
   async start() {
     this.error = undefined;
+    this.settled = false;
     this.setState("translating");
     const run = ++this.run;
     const settings = await loadSettings();
@@ -71,6 +73,8 @@ export class PageTranslator {
     if (run !== this.run || this.state === "error") return;
     this.setState(this.reviewing ? "reviewing" : "translating");
     await Promise.all([firstReview, this.reviewUnreviewed(run)]);
+    if (run !== this.run) return;
+    this.settled = true;
     this.finishIfComplete();
   }
 
@@ -189,10 +193,11 @@ export class PageTranslator {
       }
     });
     this.onChange(this.status());
+    this.finishIfComplete();
   }
 
   private finishIfComplete() {
-    const complete = !this.pending.size && this.segments.every((s) => this.translations.has(s.id));
+    const complete = this.settled && !this.pending.size && this.segments.every((s) => this.translations.has(s.id));
     if ((this.state === "translating" || this.state === "reviewing") && complete) this.setState("done");
   }
 
