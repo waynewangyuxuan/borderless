@@ -1,17 +1,12 @@
 import type { TestKeyResult, WorkerMessage } from "@/lib/protocol";
-import { DEFAULT_TRANSLATOR, LANGUAGES, keyOf, loadSettings, missingKey, updateSettings, type Provider } from "@/lib/settings";
+import { DEFAULT_TRANSLATOR, LANGUAGES, keyOf, loadSettings, updateSettings, type Provider } from "@/lib/settings";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const lang = $<HTMLSelectElement>("lang");
 const translator = $<HTMLInputElement>("translator");
 const reviewer = $<HTMLInputElement>("reviewer");
-const ready = $("ready");
 
 const FIELD: Record<Provider, "deepseekKey" | "apiKey"> = { deepseek: "deepseekKey", claude: "apiKey" };
-
-async function showReady() {
-  ready.hidden = Boolean(missingKey(await loadSettings()));
-}
 
 /** A key field saves only after its key is verified. */
 function keyField(provider: Provider, saved: string) {
@@ -33,7 +28,6 @@ function keyField(provider: Provider, saved: string) {
     if (!result.ok) return say(result.message, "bad");
     await updateSettings({ [FIELD[provider]]: apiKey });
     say("Key 可用，已保存", "ok");
-    await showReady();
   };
   input.value = saved;
   if (saved) say("已保存", "ok");
@@ -49,13 +43,9 @@ async function init() {
   reviewer.value = s.reviewer;
   for (const l of LANGUAGES) lang.add(new Option(l.label, l.code));
   lang.value = s.target.code;
-  await showReady();
 
   lang.addEventListener("change", () => updateSettings({ target: LANGUAGES.find((l) => l.code === lang.value)! }));
-  translator.addEventListener("change", async () => {
-    await updateSettings({ translator: translator.value.trim() || DEFAULT_TRANSLATOR });
-    await showReady();
-  });
+  translator.addEventListener("change", () => updateSettings({ translator: translator.value.trim() || DEFAULT_TRANSLATOR }));
   reviewer.addEventListener("change", () => updateSettings({ reviewer: reviewer.value.trim() }));
 }
 
