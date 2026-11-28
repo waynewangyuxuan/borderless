@@ -5,8 +5,9 @@ import { defineConfig } from "wxt";
 // The e2e build, used only by the local test harness, may run on any page without a gesture.
 export default defineConfig({
   manifest: ({ mode }) => ({
-    name: "MyTranslator",
-    description: "Read any page in your language, in place.",
+    name: "__MSG_extName__",
+    description: "__MSG_extDescription__",
+    default_locale: "en",
     permissions: ["storage", "unlimitedStorage", "activeTab", "scripting"],
     host_permissions: ["https://api.anthropic.com/*", "https://api.deepseek.com/*", ...(mode === "e2e" ? ["<all_urls>"] : [])],
     optional_host_permissions: ["http://*/*", "https://*/*"],

@@ -1,4 +1,4 @@
-# Privacy Policy
+# Borderless (无界) Privacy Policy
 
 Last updated: 2026-11-28
 

@@ -1,4 +1,4 @@
-# MyTranslator
+# 无界 Borderless
 
 把网页原地换成你的语言。按一下 ⌥A，整页文字变成中文，排版、链接、代码都不动；再按一下回到原文。默认用 DeepSeek 翻译（一篇长文几分钱人民币），也可以换成 Claude；用你自己的 API key。
 

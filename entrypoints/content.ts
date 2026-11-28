@@ -7,7 +7,7 @@ import { loadSettings } from "@/lib/settings";
 
 declare global {
   interface Window {
-    __mytranslator?: boolean;
+    __borderless?: boolean;
   }
 }
 
@@ -18,8 +18,8 @@ export default defineContentScript({
   registration: "runtime",
   runAt: "document_idle",
   async main() {
-    if (window.__mytranslator) return;
-    window.__mytranslator = true;
+    if (window.__borderless) return;
+    window.__borderless = true;
     const pill = new StatusPill(() => void translator.toggle());
     const translator = new PageTranslator((s) => pill.show(s));
 

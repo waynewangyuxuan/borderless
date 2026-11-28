@@ -103,7 +103,7 @@ function fallbackOptions(model: string) {
 
 function logUsage(what: string, started: number, u: Anthropic.Beta.BetaUsage, extra = "") {
   console.info(
-    `[mytranslator] ${what}: done ${Math.round(performance.now() - started)}ms${extra}, ` +
+    `[borderless] ${what}: done ${Math.round(performance.now() - started)}ms${extra}, ` +
       `in ${u.input_tokens} cache-read ${u.cache_read_input_tokens ?? 0} cache-write ${u.cache_creation_input_tokens ?? 0} out ${u.output_tokens}`,
   );
 }
@@ -141,11 +141,11 @@ function briefFor(page: PageDoc, settings: Settings): { brief: Promise<Brief | n
     let text = "";
     for await (const delta of streamerFor(page, settings, abort.signal)(briefInstruction(settings.target.name), "brief", () => undefined, () => {}, 1500)) text += delta;
     const parsed = parseBrief(text);
-    console.info(`[mytranslator] brief (${parsed.fixes.length} fixes): ${parsed.text.replace(/\n/g, " | ")}`);
+    console.info(`[borderless] brief (${parsed.fixes.length} fixes): ${parsed.text.replace(/\n/g, " | ")}`);
     return parsed;
   })()
     .catch((err) => {
-      console.info(`[mytranslator] brief failed: ${err}`);
+      console.info(`[borderless] brief failed: ${err}`);
       return null;
     })
     .finally(() => clearTimeout(timer));
@@ -202,7 +202,7 @@ export async function translate(page: PageDoc, ids: number[], settings: Settings
     const maxTokens = Math.min(64000, 1500 + Math.ceil(sourceChars * 1.5));
     for await (const delta of stream(translateTask(missing, known), `${missing.length} segments`, () => firstAt, () => (refused = true), maxTokens)) {
       if (parser.pending > RUNAWAY_CHARS) {
-        console.info(`[mytranslator] stopped a runaway reply: …${parser.tail(300).replace(/\n/g, " ")}`);
+        console.info(`[borderless] stopped a runaway reply: …${parser.tail(300).replace(/\n/g, " ")}`);
         break;
       }
       for (const t of parser.push(delta)) {
@@ -225,13 +225,13 @@ export async function translate(page: PageDoc, ids: number[], settings: Settings
       }
     }
     if (refused) return emit({ type: "error", message: "Claude 拒绝翻译这部分内容" });
-    if (wanted.size) console.info(`[mytranslator] attempt ${attempt + 1}: ${wanted.size}/${missing.length} not returned: ${[...wanted].slice(0, 30).join(",")} …${parser.tail(200).replace(/\n/g, " ")}`);
+    if (wanted.size) console.info(`[borderless] attempt ${attempt + 1}: ${wanted.size}/${missing.length} not returned: ${[...wanted].slice(0, 30).join(",")} …${parser.tail(200).replace(/\n/g, " ")}`);
     missing = [...wanted];
   }
   if (missing.length === ids.length) return emit({ type: "error", message: "没有返回译文，请稍后重试" });
   // Segments the model kept skipping stay in the original language.
   for (const id of missing) emit({ type: "segment", id, text: sources.get(id) ?? "", reviewed: true });
-  if (missing.length) console.info(`[mytranslator] ${missing.length} segments left in the original after ${ATTEMPTS} attempts`);
+  if (missing.length) console.info(`[borderless] ${missing.length} segments left in the original after ${ATTEMPTS} attempts`);
   logUnchanged(sent, kept, letterless, sources);
   if (first) await fixWithBrief(await brief, sent, sources, keys, settings, emit);
   emit({ type: "done" });
@@ -243,7 +243,7 @@ function logUnchanged(sent: Map<number, string>, kept: number[], letterless: num
   const chars = (ids: number[]) => ids.reduce((n, id) => n + (sources.get(id)?.length ?? 0), 0);
   const sample = copied.slice(0, 8).map(([, t]) => t.slice(0, 40).replace(/\s+/g, " ")).join(" ¦ ");
   console.info(
-    `[mytranslator] kept ${kept.length} (${chars(kept)} chars), letterless ${letterless.length}, ` +
+    `[borderless] kept ${kept.length} (${chars(kept)} chars), letterless ${letterless.length}, ` +
       `copied ${copied.length}/${sent.size} (${chars(copied.map(([id]) => id))} chars): ${sample}`,
   );
 }
@@ -266,7 +266,7 @@ async function fixWithBrief(
     emit({ type: "segment", id, text: next, reviewed: false });
     store(keys.get(id)!, { t: next, r: "" });
   }
-  console.info(`[mytranslator] brief fixed ${fixed} first-screen segments with ${brief.fixes.length} rules`);
+  console.info(`[borderless] brief fixed ${fixed} first-screen segments with ${brief.fixes.length} rules`);
 }
 
 /** Streams the model's reply to the page followed by one task. */
@@ -354,7 +354,7 @@ function deepseekStreamer(page: PageDoc, settings: Settings, signal: AbortSignal
       if (!finished) void reader.cancel().catch(() => {});
     }
     console.info(
-      `[mytranslator] ${what}: done ${Math.round(performance.now() - started)}ms, first ${Math.round(firstAt() ?? -1)}ms, ` +
+      `[borderless] ${what}: done ${Math.round(performance.now() - started)}ms, first ${Math.round(firstAt() ?? -1)}ms, ` +
         `in 0 cache-read ${usage?.prompt_cache_hit_tokens ?? 0} cache-write ${usage?.prompt_cache_miss_tokens ?? 0} out ${usage?.completion_tokens ?? 0}`,
     );
   };

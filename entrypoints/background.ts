@@ -56,7 +56,7 @@ export default defineBackground(() => {
   });
 
   // The local test harness drives tabs through the same path as the toolbar.
-  (globalThis as { mytranslator?: unknown }).mytranslator = { tabCall };
+  (globalThis as { borderless?: unknown }).borderless = { tabCall };
 });
 
 /**
