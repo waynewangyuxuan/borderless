@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { briefInstruction, parseBrief, type Brief } from "./brief";
 import { applyEdits, applyTerms, type Corrections, type Edit } from "./corrections";
 import { isValidTranslation } from "./markup";
 import type { PageDoc, TranslateEvent } from "./protocol";
@@ -13,10 +14,19 @@ interface CacheEntry {
   r: string;
 }
 
-const RULES = (lang: string) => `How to translate:
+// How engineers writing in each language treat technical terms from English.
+const TERM_HABITS: Record<string, string> = {
+  "zh-CN": "Chinese engineers leave most technical jargon in English (agent, prompt, token, embedding, benchmark, fine-tuning, API terms) and translate ordinary words.",
+  "zh-TW": "Chinese engineers leave most technical jargon in English (agent, prompt, token, embedding, benchmark, fine-tuning, API terms) and translate ordinary words.",
+  ja: "Japanese engineers write established terms in katakana or kanji (エージェント, プロンプト, トークン, 埋め込み) and keep product, library and API names in Latin script.",
+  ko: "Korean engineers write established terms in Hangul (에이전트, 프롬프트, 토큰) and keep product, library and API names in Latin script.",
+};
+
+const RULES = (lang: string, code: string) => `How to translate:
 - Translate every requested segment completely and naturally, the way a native ${lang} technical writer would write it. Never summarize, merge or skip.
-- When the source is English, keep technical terms in English (API and library names, protocols, and jargon that ${lang} engineers normally leave untranslated). Translate ordinary words.
-- When the source is another language, use the most common ${lang} rendering of each term; if there is none, pick one rendering from context and use it consistently.
+- Terms: ${TERM_HABITS[code] ?? `Follow how ${lang} engineers actually write each term.`} When unsure, keep the source term: an untranslated term reads better than a forced or invented translation.
+- Render each term one way across the whole page.
+- When the source is not English, use the most common ${lang} rendering of each term; if there is none, pick one rendering from context and keep it.
 - Keep names of people, organizations, products, projects and models, and anything that looks like code, exactly as written.
 - A segment that is already in ${lang}, or is only a name, number or code, comes back unchanged.
 
@@ -24,22 +34,24 @@ Inline tags:
 - <gN>…</gN> wraps formatted text such as a link or bold words. Keep each one exactly once with the same N, around the words that correspond to it; move it to wherever those words fall in ${lang} word order.
 - <xN/> stands for content that is not translated (code, images, nested blocks). Keep each one exactly once with the same N, at the matching position.`;
 
-function translatorPrompt(lang: string): string {
+function translatorPrompt(lang: string, code: string): string {
   return `You translate web pages into ${lang} for a reader who wants to read quickly in their own language.
 
 The page is given in full as numbered segments <s id="N">…</s>, in reading order. Use the whole page as context so each translation fits its surroundings and the same term is rendered the same way everywhere.
 
-${RULES(lang)}
+${RULES(lang, code)}
+
+A brief for this page may follow the page. It describes the page and how its terms are handled; follow its tendency for terms it does not list.
 
 Reply with one line per requested segment, in the order requested, and nothing else:
 <t id="N">translation</t>`;
 }
 
-function reviewerPrompt(lang: string): string {
+function reviewerPrompt(lang: string, code: string): string {
   return `You are the reviewing editor for a machine translation of a web page into ${lang}. The page source comes first as numbered segments, then the current translations. Find what a careful bilingual reader would fix and return it as exact, minimal edits. Do not retranslate segments that are fine.
 
 The translator was told:
-${RULES(lang)}
+${RULES(lang, code)}
 
 Fix: mistranslations, omissions and additions; wrong numbers or names; terms the rules say to keep in English that were translated; one term rendered different ways across the page; names translated that should stay as written; phrasing so unnatural it slows reading.
 Leave alone: acceptable stylistic choices, and punctuation or spacing between scripts (fixed automatically afterwards).
@@ -103,7 +115,43 @@ function store(key: string, entry: CacheEntry) {
   void browser.storage.local.set({ [key]: entry });
 }
 
-const warmups = new Map<string, Promise<unknown>>();
+const briefs = new Map<string, Promise<Brief | null>>();
+
+function streamerFor(page: PageDoc, settings: Settings, signal: AbortSignal): Streamer {
+  return providerOf(settings.translator) === "deepseek" ? deepseekStreamer(page, settings, signal) : claudeStreamer(page, settings, signal);
+}
+
+/**
+ * One brief per page, shared by its batches. It reads the page with the translator's own
+ * prefix, so it also puts the page in the provider's prompt cache for the batches after it.
+ * It has its own abort: the batch that started it may finish first.
+ */
+function briefFor(page: PageDoc, settings: Settings): { brief: Promise<Brief | null>; first: boolean } {
+  const key = `${settings.translator}\n${settings.target.code}\n${page.url}\n${page.segments.length}`;
+  const known = briefs.get(key);
+  if (known) return { brief: known, first: false };
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), 60_000);
+  const brief = (async () => {
+    let text = "";
+    for await (const delta of streamerFor(page, settings, abort.signal)(briefInstruction(settings.target.name), "brief", () => undefined, () => {})) text += delta;
+    const parsed = parseBrief(text);
+    console.info(`[mytranslator] brief (${parsed.fixes.length} fixes): ${parsed.text.replace(/\n/g, " | ")}`);
+    return parsed;
+  })()
+    .catch((err) => {
+      console.info(`[mytranslator] brief failed: ${err}`);
+      return null;
+    })
+    .finally(() => clearTimeout(timer));
+  briefs.set(key, brief);
+  setTimeout(() => briefs.delete(key), 10 * 60 * 1000);
+  return { brief, first: true };
+}
+
+function translateTask(ids: number[], brief: Brief | null): string {
+  return `${brief ? `<brief>\n${brief.text}\n</brief>\n\n` : ""}Translate these segments: ${ids.join(", ")}`;
+}
 
 export async function translate(page: PageDoc, ids: number[], settings: Settings, emit: Emit, signal: AbortSignal): Promise<void> {
   const sources = new Map(page.segments.map((s) => [s.id, s.source]));
@@ -120,7 +168,11 @@ export async function translate(page: PageDoc, ids: number[], settings: Settings
   const lacking = missingKey(settings);
   if (lacking) return emit({ type: "error", message: `请先在设置里填写 ${PROVIDER_NAMES[lacking]} API key` });
 
-  const stream = providerOf(settings.translator) === "deepseek" ? deepseekStreamer(page, settings, signal) : claudeStreamer(page, settings, signal);
+  // The first batch (the screen the reader is looking at) does not wait for the brief.
+  const { brief, first } = briefFor(page, settings);
+  const known = first ? null : await brief;
+  const stream = streamerFor(page, settings, signal);
+  const sent = new Map<number, string>();
 
   const ATTEMPTS = 3;
   for (let attempt = 0; attempt < ATTEMPTS && missing.length; attempt++) {
@@ -129,7 +181,7 @@ export async function translate(page: PageDoc, ids: number[], settings: Settings
     let firstAt: number | undefined;
     const parser = new SegmentStream();
     let refused = false;
-    for await (const delta of stream(missing, `${missing.length} segments`, () => firstAt, () => (refused = true))) {
+    for await (const delta of stream(translateTask(missing, known), `${missing.length} segments`, () => firstAt, () => (refused = true))) {
       for (const t of parser.push(delta)) {
         if (!wanted.has(t.id)) continue;
         const text = polish(t.text, settings.target.code);
@@ -138,7 +190,9 @@ export async function translate(page: PageDoc, ids: number[], settings: Settings
         wanted.delete(t.id);
         firstAt ??= performance.now() - started;
         emit({ type: "segment", id: t.id, text, reviewed: false });
-        if (valid) store(keys.get(t.id)!, { t: text, r: "" });
+        if (!valid) continue;
+        store(keys.get(t.id)!, { t: text, r: "" });
+        sent.set(t.id, text);
       }
     }
     if (refused) return emit({ type: "error", message: "Claude 拒绝翻译这部分内容" });
@@ -148,41 +202,48 @@ export async function translate(page: PageDoc, ids: number[], settings: Settings
   // Segments the model kept skipping stay in the original language.
   for (const id of missing) emit({ type: "segment", id, text: sources.get(id) ?? "", reviewed: true });
   if (missing.length) console.info(`[mytranslator] ${missing.length} segments left in the original after ${ATTEMPTS} attempts`);
+  if (first) await fixWithBrief(await brief, sent, sources, keys, settings, emit);
   emit({ type: "done" });
 }
 
-type Streamer = (ids: number[], what: string, firstAt: () => number | undefined, onRefusal: () => void) => AsyncGenerator<string>;
+/** Segments translated before the brief existed take its replacements for wrong renderings. */
+async function fixWithBrief(
+  brief: Brief | null,
+  sent: Map<number, string>,
+  sources: Map<number, string>,
+  keys: Map<number, string>,
+  settings: Settings,
+  emit: Emit,
+) {
+  if (!brief?.fixes.length) return;
+  let fixed = 0;
+  for (const [id, text] of sent) {
+    const next = polish(applyTerms(text, brief.fixes), settings.target.code);
+    if (next === text || !isValidTranslation(sources.get(id) ?? "", next)) continue;
+    fixed++;
+    emit({ type: "segment", id, text: next, reviewed: false });
+    store(keys.get(id)!, { t: next, r: "" });
+  }
+  console.info(`[mytranslator] brief fixed ${fixed} first-screen segments with ${brief.fixes.length} rules`);
+}
+
+/** Streams the model's reply to the page followed by one task. */
+type Streamer = (task: string, what: string, firstAt: () => number | undefined, onRefusal: () => void) => AsyncGenerator<string>;
 
 function claudeStreamer(page: PageDoc, settings: Settings, signal: AbortSignal): Streamer {
   const client = new Anthropic({ apiKey: settings.apiKey, dangerouslyAllowBrowser: true });
   const base = {
     model: settings.translator,
     output_config: { effort: "low" as const },
-    system: translatorPrompt(settings.target.name),
+    system: translatorPrompt(settings.target.name, settings.target.code),
     ...fallbackOptions(settings.translator),
   };
   const pageBlock = { type: "text" as const, text: pageText(page), cache_control: { type: "ephemeral" as const } };
 
-  // Batches of one page share the page as a cached prefix. Parallel batches would each
-  // write that cache, so the first batch also pre-warms it and later ones wait for that.
-  const warmKey = `${settings.translator}\n${page.url}\n${page.segments.length}`;
-  let warm = warmups.get(warmKey);
-  const first = !warm;
-  if (!warm) {
-    const started = performance.now();
-    warm = client.beta.messages
-      .create({ ...base, max_tokens: 0, messages: [{ role: "user", content: [pageBlock, { type: "text", text: "warmup" }] }] }, { signal })
-      .then((m) => logUsage("prewarm", started, m.usage))
-      .catch(() => warmups.delete(warmKey));
-    warmups.set(warmKey, warm);
-    setTimeout(() => warmups.delete(warmKey), 4 * 60 * 1000);
-  }
-
-  return async function* (ids, what, firstAt, onRefusal) {
-    if (!first) await warm;
+  return async function* (task, what, firstAt, onRefusal) {
     const started = performance.now();
     const stream = client.beta.messages.stream(
-      { ...base, max_tokens: 64000, messages: [{ role: "user", content: [pageBlock, { type: "text", text: `Translate these segments: ${ids.join(", ")}` }] }] },
+      { ...base, max_tokens: 64000, messages: [{ role: "user", content: [pageBlock, { type: "text", text: task }] }] },
       { signal },
     );
     for await (const event of stream) {
@@ -200,9 +261,9 @@ interface DeepSeekChunk {
 }
 
 function deepseekStreamer(page: PageDoc, settings: Settings, signal: AbortSignal): Streamer {
-  const system = translatorPrompt(settings.target.name);
+  const system = translatorPrompt(settings.target.name, settings.target.code);
   const pageBlock = pageText(page);
-  return async function* (ids, what, firstAt) {
+  return async function* (task, what, firstAt) {
     const started = performance.now();
     const res = await fetch("https://api.deepseek.com/chat/completions", {
       method: "POST",
@@ -216,7 +277,7 @@ function deepseekStreamer(page: PageDoc, settings: Settings, signal: AbortSignal
         max_tokens: 64000,
         messages: [
           { role: "system", content: system },
-          { role: "user", content: `${pageBlock}\n\nTranslate these segments: ${ids.join(", ")}` },
+          { role: "user", content: `${pageBlock}\n\n${task}` },
         ],
       }),
     });
@@ -263,7 +324,7 @@ export async function review(
       model: settings.reviewer,
       max_tokens: 16000,
       output_config: { effort: "low", format: { type: "json_schema", schema: REVIEW_SCHEMA } },
-      system: reviewerPrompt(settings.target.name),
+      system: reviewerPrompt(settings.target.name, settings.target.code),
       messages: [
         {
           role: "user",

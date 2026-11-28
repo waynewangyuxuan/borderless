@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyEdits, applyTerms } from "./corrections";
 import { polish } from "./typography";
+import { parseBrief } from "./brief";
 
 describe("applyTerms", () => {
   it("unifies variants outside tags only", () => {
@@ -35,5 +36,24 @@ describe("polish", () => {
 
   it("does nothing for other languages", () => {
     expect(polish("テスト,test", "ja")).toBe("テスト,test");
+  });
+});
+
+describe("parseBrief", () => {
+  it("reads wrong renderings from the term list only", () => {
+    const brief = parseBrief(`Domain: An engineering post about agents.
+Tendency: Keep jargon in English.
+Terms:
+- agent → agent (not: 智能体, 代理)
+- workflow → 工作流
+- tool → 工具 (not: 器)
+- prompt -> prompt（not：提示词）
+- tool → 工具 (not: tool, tools)
+- evaluation / evals → evaluation / evals (not: 评估)`);
+    expect(brief.fixes).toEqual([
+      { variants: ["智能体", "代理"], use: "agent" },
+      { variants: ["提示词"], use: "prompt" },
+    ]);
+    expect(brief.text.startsWith("Domain:")).toBe(true);
   });
 });

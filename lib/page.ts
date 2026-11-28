@@ -5,9 +5,12 @@ import { adaptStyle, applyTranslation, restoreOriginal, restoreStyle, type Appli
 import { collectSegments, type Segment } from "./segment";
 import { loadSettings, reviews } from "./settings";
 
-const FIRST_BATCH = 30;
-const BATCH = 30;
-const PARALLEL = 8;
+// The screen being read goes first in a small batch. The rest goes in large chunks so each
+// request sees more of the page at once and fewer requests reread it.
+const FIRST_BATCH = 20;
+const CHUNK_CHARS = 12_000;
+const CHUNK_MAX = 200;
+const PARALLEL = 4;
 
 interface Translation {
   text: string;
@@ -61,7 +64,8 @@ export class PageTranslator {
     const missing = this.readingOrder().filter((id) => !this.translations.has(id));
     let firstReview = Promise.resolve();
     if (missing.length) {
-      const [first, ...rest] = chunk(missing, FIRST_BATCH, BATCH);
+      const length = new Map(this.segments.map((seg) => [seg.id, seg.source.length]));
+      const [first, ...rest] = chunk(missing, FIRST_BATCH, (id) => length.get(id) ?? 0);
       let firstArrived!: () => void;
       const arrived = new Promise<void>((r) => (firstArrived = r));
       const firstDone = this.request({ kind: "translate", page: this.page(), ids: first! }, run, firstArrived).then(() => {
@@ -278,9 +282,20 @@ function scrollerOf(el: Element): Element {
   return document.scrollingElement ?? document.documentElement;
 }
 
-function chunk(ids: number[], first: number, size: number): number[][] {
+function chunk(ids: number[], first: number, sizeOf: (id: number) => number): number[][] {
   const out = [ids.slice(0, first)];
-  for (let i = first; i < ids.length; i += size) out.push(ids.slice(i, i + size));
+  let current: number[] = [];
+  let chars = 0;
+  for (const id of ids.slice(first)) {
+    if (current.length && (chars + sizeOf(id) > CHUNK_CHARS || current.length >= CHUNK_MAX)) {
+      out.push(current);
+      current = [];
+      chars = 0;
+    }
+    current.push(id);
+    chars += sizeOf(id);
+  }
+  if (current.length) out.push(current);
   return out;
 }
 
