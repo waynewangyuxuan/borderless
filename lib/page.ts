@@ -1,8 +1,8 @@
 import type { Browser } from "wxt/browser";
 import { isInLanguage } from "./lang";
-import { TRANSLATE_PORT, type PageState, type PageStatus, type TranslateEvent, type WorkRequest } from "./protocol";
+import { TRANSLATE_PORT, type PageDoc, type PageState, type PageStatus, type TranslateEvent, type WorkRequest } from "./protocol";
 import { adaptStyle, applyTranslation, restoreOriginal, restoreStyle, type Applied, type SavedStyle } from "./render";
-import { collectSegments, type Segment } from "./segment";
+import { blockOf, collectSegments, roleOf, type Run, type Segment } from "./segment";
 import { loadSettings, reviews } from "./settings";
 
 // The screen being read goes first in a small batch. The rest goes in large chunks so each
@@ -11,6 +11,21 @@ const FIRST_BATCH = 20;
 const CHUNK_CHARS = 12_000;
 const CHUNK_MAX = 200;
 const PARALLEL = 4;
+const CONTEXT_CHARS = 200_000;
+
+// Pages keep changing after the first pass: content loads in, sections open, scripts rewrite
+// text. Changes are gathered until the page is quiet, then what changed is translated again.
+const SETTLE_MS = 300;
+const SETTLE_MAX_MS = 1500;
+// A block the page rewrites more often than this (a clock, a live counter) stays as the page has it.
+const CHURN_LIMIT = 5;
+const WATCH: MutationObserverInit = {
+  childList: true,
+  subtree: true,
+  characterData: true,
+  attributes: true,
+  attributeFilter: ["hidden", "open", "class", "style"],
+};
 
 interface Translation {
   text: string;
@@ -23,20 +38,33 @@ export class PageTranslator {
   private lang = "zh-CN";
   private reviewing = false;
   private settled = false;
-  private segments: Segment[] = [];
-  private translations = new Map<number, Translation>();
+  private run = 0;
+  private nextId = 1;
+  /** Segments on the page now, in the order they were found. */
+  private segments = new Map<number, Segment>();
+  /** The first pass; the page is done when these are. */
+  private firstPass = new Set<number>();
+  /** By source text, so text the page renders again is not translated again. */
+  private known = new Map<string, Translation>();
   private applied = new Map<number, Applied>();
   private kept = new Set<number>();
   private styled = new Map<HTMLElement, SavedStyle>();
   private pending = new Map<number, string>();
   private ports = new Map<Browser.runtime.Port, () => void>();
   private frame = 0;
-  private run = 0;
+  /** Each segment's original nodes and the nodes showing its translation. */
+  private owner = new WeakMap<Node, Segment>();
+  private churn = new WeakMap<HTMLElement, number>();
+  private frozen = new WeakSet<HTMLElement>();
+  private observer: MutationObserver | null = null;
+  private changes: MutationRecord[] = [];
+  private settleTimer = 0;
+  private settleSince = 0;
 
   constructor(private onChange: (status: PageStatus) => void) {}
 
   status(): PageStatus {
-    return { state: this.state, done: this.applied.size + this.kept.size, total: this.segments.length, error: this.error };
+    return { state: this.state, done: this.applied.size + this.kept.size, total: this.segments.size, error: this.error };
   }
 
   toggle(): PageStatus {
@@ -55,25 +83,23 @@ export class PageTranslator {
     if (run !== this.run) return;
     this.lang = settings.target.code;
     this.reviewing = reviews(settings);
-    if (!this.segments.length) this.segments = collectSegments(document.body, (t) => isInLanguage(t, this.lang));
-    for (const seg of this.segments) {
-      const known = this.translations.get(seg.id);
-      if (known) this.pending.set(seg.id, known.text);
-    }
+    this.segments.clear();
+    this.watch();
+    const found = this.collect(document.body, false);
+    this.firstPass = new Set(found.map((s) => s.id));
+    const missing = this.readingOrder(this.queueKnown(found));
     this.flush();
-    const missing = this.readingOrder().filter((id) => !this.translations.has(id));
     let firstReview = Promise.resolve();
     if (missing.length) {
-      const length = new Map(this.segments.map((seg) => [seg.id, seg.source.length]));
-      const [first, ...rest] = chunk(missing, FIRST_BATCH, (id) => length.get(id) ?? 0);
+      const [first, ...rest] = this.chunks(missing);
       let firstArrived!: () => void;
       const arrived = new Promise<void>((r) => (firstArrived = r));
-      const firstDone = this.request({ kind: "translate", page: this.page(), ids: first! }, run, firstArrived).then(() => {
+      const firstDone = this.request({ kind: "translate", page: this.page(first!), ids: first! }, run, firstArrived).then(() => {
         firstArrived();
         firstReview = this.reviewUnreviewed(run, first!);
       });
       await arrived;
-      await Promise.all([firstDone, runLimited(rest.map((ids) => () => this.request({ kind: "translate", page: this.page(), ids }, run)), PARALLEL)]);
+      await Promise.all([firstDone, runLimited(rest.map((ids) => () => this.request({ kind: "translate", page: this.page(ids), ids }, run)), PARALLEL)]);
     }
     if (run !== this.run || this.state === "error") return;
     this.setState(this.reviewing ? "reviewing" : "translating");
@@ -85,6 +111,7 @@ export class PageTranslator {
 
   stop() {
     this.run++;
+    this.unwatch();
     for (const [port, end] of this.ports) {
       port.disconnect();
       end();
@@ -92,44 +119,219 @@ export class PageTranslator {
     this.pending.clear();
     clearTimeout(this.frame);
     this.frame = 0;
-    for (const seg of this.segments) {
-      const applied = this.applied.get(seg.id);
-      if (applied) restoreOriginal(seg, applied);
-    }
+    for (const seg of this.segments.values()) this.unapply(seg);
     for (const [el, saved] of this.styled) restoreStyle(el, saved);
-    this.applied.clear();
-    this.kept.clear();
     this.styled.clear();
     this.setState("off");
+  }
+
+  private collect(root: ParentNode, includeRoot: boolean): Segment[] {
+    const accept = (run: Run) => !this.frozen.has(run.parent) && !run.nodes.some((n) => this.ownerOf(n));
+    const found = collectSegments(root, { isTargetText: (t) => isInLanguage(t, this.lang), firstId: this.nextId, includeRoot, accept });
+    for (const seg of found) {
+      this.segments.set(seg.id, seg);
+      for (const n of seg.nodes) this.owner.set(n, seg);
+    }
+    this.nextId += found.length;
+    return found;
+  }
+
+  /** Shows what is already known; returns the ids still to translate. */
+  private queueKnown(segs: Segment[]): number[] {
+    const missing: number[] = [];
+    for (const seg of segs) {
+      const known = this.known.get(seg.source);
+      if (known) this.pending.set(seg.id, known.text);
+      else missing.push(seg.id);
+    }
+    return missing;
+  }
+
+  private chunks(ids: number[]): number[][] {
+    return chunk(ids, FIRST_BATCH, (id) => this.segments.get(id)?.source.length ?? 0);
+  }
+
+  private untrack(seg: Segment) {
+    this.segments.delete(seg.id);
+    this.applied.delete(seg.id);
+    this.kept.delete(seg.id);
+    this.pending.delete(seg.id);
+  }
+
+  /** Puts the original back, unless the page has since replaced what the translation showed. */
+  private unapply(seg: Segment) {
+    const applied = this.applied.get(seg.id);
+    if (applied && applied.current.every((n) => n.parentNode === seg.parent)) restoreOriginal(seg, applied);
+    this.applied.delete(seg.id);
+    this.kept.delete(seg.id);
+  }
+
+  private ownerOf(node: Node): Segment | undefined {
+    for (let n: Node | null = node; n; n = n.parentNode) {
+      const seg = this.owner.get(n);
+      if (seg) return this.segments.get(seg.id) === seg ? seg : undefined;
+    }
+    return undefined;
+  }
+
+  private watch() {
+    this.unwatch();
+    this.observer = new MutationObserver((records) => this.noteChanges(records));
+    this.observer.observe(document.body, WATCH);
+  }
+
+  private unwatch() {
+    this.observer?.disconnect();
+    this.observer = null;
+    this.changes = [];
+    clearTimeout(this.settleTimer);
+    this.settleTimer = 0;
+  }
+
+  private noteChanges(records: MutationRecord[]) {
+    if (!records.length) return;
+    this.changes.push(...records);
+    const now = performance.now();
+    if (!this.settleTimer) this.settleSince = now;
+    clearTimeout(this.settleTimer);
+    const wait = Math.max(0, Math.min(SETTLE_MS, this.settleSince + SETTLE_MAX_MS - now));
+    this.settleTimer = window.setTimeout(() => this.absorbChanges(), wait);
+  }
+
+  /** Runs our own DOM writes so the observer does not take them for the page's. */
+  private quiet(write: () => void) {
+    if (this.observer) this.noteChanges(this.observer.takeRecords());
+    try {
+      write();
+    } finally {
+      this.observer?.takeRecords();
+    }
+  }
+
+  private absorbChanges() {
+    this.settleTimer = 0;
+    const records = this.changes.splice(0);
+    if (!this.observer || this.state === "off") return;
+    const byParent = new Map<Node, Segment[]>();
+    for (const seg of this.segments.values()) {
+      if (!seg.parent.isConnected) this.untrack(seg);
+      else byParent.set(seg.parent, [...(byParent.get(seg.parent) ?? []), seg]);
+    }
+    // A page change lands in one of two places. In the originals, which stay out of the document
+    // while translated: putting them back shows the change. Or over the translation itself, as when a
+    // framework writes into the text node an element holds now: what is on screen is the page's.
+    // Changes inside our wrapper clones and lent atoms are those elements rendering themselves.
+    type Where = "originals" | "over translation";
+    const changed = new Map<Segment, Where>();
+    const touch = (seg: Segment, where: Where | null) => {
+      if (where === "over translation" || (where && !changed.has(seg))) changed.set(seg, where);
+    };
+    const whereChanged = (seg: Segment, node: Node): Where | null => {
+      const applied = this.applied.get(seg.id);
+      if (!applied || !node.isConnected) return "originals";
+      return node.nodeType === Node.TEXT_NODE && applied.current.includes(node) ? "over translation" : null;
+    };
+    const whereRemoved = (seg: Segment, node: Node): Where | null => {
+      const applied = this.applied.get(seg.id);
+      if (!applied) return "originals";
+      return applied.current.includes(node) ? "over translation" : null;
+    };
+    const fresh = new Set<Element>();
+    const paragraphChanged = (node: Node) => {
+      const block = blockOf(node);
+      const segs = block && byParent.get(block);
+      if (segs) for (const s of segs) touch(s, "originals");
+      else if (block) fresh.add(block);
+    };
+    for (const r of records) {
+      // An attribute change never rewrites text, but it can reveal content that was hidden.
+      if (r.type === "attributes") {
+        if (r.target instanceof Element && r.target !== document.body && !this.ownerOf(r.target)) fresh.add(r.target);
+        continue;
+      }
+      const own = this.ownerOf(r.target);
+      if (own) touch(own, whereChanged(own, r.target));
+      else if (r.type === "characterData") paragraphChanged(r.target);
+      else {
+        for (const n of r.removedNodes) {
+          const gone = this.ownerOf(n);
+          if (gone) touch(gone, whereRemoved(gone, n));
+        }
+        for (const n of r.addedNodes) {
+          if (this.ownerOf(n)) continue;
+          if (n instanceof Element) fresh.add(n);
+          const inline = n instanceof Element ? roleOf(n) !== "block" : n.nodeType === Node.TEXT_NODE && /\p{L}/u.test(n.nodeValue ?? "");
+          if (inline) paragraphChanged(r.target);
+        }
+      }
+    }
+    if (!changed.size && !fresh.size) return;
+
+    this.quiet(() => {
+      for (const [seg, where] of changed) {
+        const count = (this.churn.get(seg.parent) ?? 0) + 1;
+        this.churn.set(seg.parent, count);
+        if (where === "originals") this.unapply(seg);
+        this.untrack(seg);
+        if (count > CHURN_LIMIT) this.frozen.add(seg.parent);
+        else fresh.add(seg.parent);
+      }
+    });
+    const found: Segment[] = [];
+    for (const root of fresh) {
+      if (!root.isConnected || !root.parentElement || !blockOf(root.parentElement) || hasAncestorIn(root, fresh)) continue;
+      found.push(...this.collect(root, root !== document.body));
+    }
+    const missing = this.queueKnown(found);
+    this.schedule();
+    this.onChange(this.status());
+    if (missing.length) void this.translateLater(missing);
+  }
+
+  private async translateLater(ids: number[]) {
+    const run = this.run;
+    const ordered = this.readingOrder(ids);
+    await runLimited(this.chunks(ordered).map((batch) => () => this.request({ kind: "translate", page: this.page(batch), ids: batch }, run, undefined, true)), PARALLEL);
+    await this.reviewUnreviewed(run, ordered);
   }
 
   private inFlightReview = new Set<number>();
 
   private reviewUnreviewed(run: number, only?: number[]): Promise<void> {
     if (!this.reviewing) return Promise.resolve();
-    const scope = only ?? this.segments.map((s) => s.id);
+    const scope = only ?? [...this.segments.keys()];
     const ids = scope.filter((id) => {
-      const t = this.translations.get(id);
+      const seg = this.segments.get(id);
+      const t = seg && this.known.get(seg.source);
       return t && !t.reviewed && !this.inFlightReview.has(id);
     });
     if (!ids.length) return Promise.resolve();
     for (const id of ids) this.inFlightReview.add(id);
     const translations: Record<number, string> = {};
-    for (const [id, t] of this.translations) translations[id] = t.text;
-    return this.request({ kind: "review", page: this.page(), ids, translations }, run).finally(() => {
+    for (const seg of this.segments.values()) {
+      const t = this.known.get(seg.source);
+      if (t) translations[seg.id] = t.text;
+    }
+    return this.request({ kind: "review", page: this.page(ids), ids, translations }, run, undefined, true).finally(() => {
       for (const id of ids) this.inFlightReview.delete(id);
     });
   }
 
-  private page() {
-    return {
-      url: location.href,
-      title: document.title,
-      segments: this.segments.map((s) => ({ id: s.id, source: s.source })),
-    };
+  /** The page as context for these ids: all of it, unless it is too long to send. */
+  private page(ids: number[]): PageDoc {
+    const wanted = new Set(ids);
+    let room = CONTEXT_CHARS;
+    const segments = [];
+    for (const s of this.segments.values()) {
+      if (!wanted.has(s.id) && s.source.length > room) continue;
+      room -= s.source.length;
+      segments.push({ id: s.id, source: s.source });
+    }
+    return { url: location.href, title: document.title, segments };
   }
 
-  private request(req: WorkRequest, run: number, onFirst?: () => void): Promise<void> {
+  /** Background work (review, text the page added later) never puts the page in an error state. */
+  private request(req: WorkRequest, run: number, onFirst?: () => void, background = false): Promise<void> {
     if (this.state === "off" || this.state === "error" || run !== this.run) return Promise.resolve();
     return new Promise((resolve) => {
       const port = browser.runtime.connect({ name: TRANSLATE_PORT });
@@ -141,17 +343,20 @@ export class PageTranslator {
       port.onMessage.addListener((e: TranslateEvent) => {
         onFirst?.();
         if (e.type === "segment") {
-          const before = this.translations.get(e.id);
-          this.translations.set(e.id, { text: e.text, reviewed: e.reviewed });
-          if (before?.text !== e.text && this.state !== "off") {
+          const seg = this.segments.get(e.id);
+          if (!seg) return;
+          const before = this.known.get(seg.source);
+          this.known.set(seg.source, { text: e.text, reviewed: e.reviewed });
+          const shown = this.applied.has(e.id) || this.kept.has(e.id) || this.pending.has(e.id);
+          if ((before?.text !== e.text || !shown) && this.state !== "off") {
             this.pending.set(e.id, e.text);
             this.schedule();
           }
         } else if (e.type === "error") {
-          if (req.kind === "translate") {
+          if (!background) {
             this.error = e.message;
             this.setState("error");
-          }
+          } else console.info(`[borderless] ${req.kind} failed: ${e.message}`);
           port.disconnect();
           end();
         } else {
@@ -177,32 +382,39 @@ export class PageTranslator {
     if (!this.pending.size) return;
     const batch = [...this.pending];
     this.pending.clear();
-    const byId = new Map(this.segments.map((s) => [s.id, s]));
+    const segments = [...this.segments.values()];
     const rect = (s: Segment) => rectOf(s, this.applied.get(s.id));
-    keepReadingPosition(this.segments, rect, () => {
-      for (const [id, text] of batch) {
-        const seg = byId.get(id);
-        if (!seg) continue;
-        const previous = this.applied.get(id);
-        if (previous) restoreOriginal(seg, previous);
-        this.applied.delete(id);
-        this.kept.delete(id);
-        const applied = applyTranslation(seg, text);
-        if (!applied) {
-          this.kept.add(id);
-          continue;
+    this.quiet(() =>
+      keepReadingPosition(segments, rect, () => {
+        for (const [id, text] of batch) {
+          const seg = this.segments.get(id);
+          if (!seg) continue;
+          const previous = this.applied.has(id);
+          this.unapply(seg);
+          const applied = applyTranslation(seg, text);
+          if (!applied) {
+            this.kept.add(id);
+            continue;
+          }
+          if (!this.styled.has(seg.parent)) this.styled.set(seg.parent, adaptStyle(seg.parent, this.lang));
+          this.applied.set(id, applied);
+          for (const n of applied.current) this.owner.set(n, seg);
+          // The page may keep updating the originals while they are out of the document.
+          for (const n of seg.nodes) this.observer?.observe(n, WATCH);
+          seg.parent.animate([{ opacity: previous ? 0.7 : 0.4 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
         }
-        if (!this.styled.has(seg.parent)) this.styled.set(seg.parent, adaptStyle(seg.parent, this.lang));
-        this.applied.set(id, applied);
-        seg.parent.animate([{ opacity: previous ? 0.7 : 0.4 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
-      }
-    });
+      }),
+    );
     this.onChange(this.status());
     this.finishIfComplete();
   }
 
   private finishIfComplete() {
-    const complete = this.settled && !this.pending.size && this.segments.every((s) => this.translations.has(s.id));
+    const translated = (id: number) => {
+      const seg = this.segments.get(id);
+      return !seg || this.known.has(seg.source);
+    };
+    const complete = this.settled && !this.pending.size && [...this.firstPass].every(translated);
     if ((this.state === "translating" || this.state === "reviewing") && complete) this.setState("done");
   }
 
@@ -212,15 +424,22 @@ export class PageTranslator {
     this.onChange(this.status());
   }
 
-  private readingOrder(): number[] {
+  private readingOrder(ids: number[]): number[] {
     const h = innerHeight;
-    const scored = this.segments.map((s) => {
-      const top = rectOf(s).top;
+    const scored = ids.flatMap((id) => {
+      const seg = this.segments.get(id);
+      if (!seg) return [];
+      const top = rectOf(seg).top;
       const rank = top >= -h && top < h * 1.5 ? top : top >= h * 1.5 ? 1e6 + top : 2e6 - top;
-      return { id: s.id, rank };
+      return [{ id, rank }];
     });
     return scored.sort((a, b) => a.rank - b.rank).map((s) => s.id);
   }
+}
+
+function hasAncestorIn(el: Element, set: Set<Element>): boolean {
+  for (let p = el.parentElement; p; p = p.parentElement) if (set.has(p)) return true;
+  return false;
 }
 
 function rectOf(seg: Segment, applied?: Applied): DOMRect {

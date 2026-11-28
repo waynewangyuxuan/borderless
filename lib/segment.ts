@@ -37,27 +37,53 @@ export function roleOf(el: Element): Role {
   return "block";
 }
 
-export function collectSegments(root: ParentNode, isTargetText: (text: string) => boolean): Segment[] {
+export interface Collect {
+  isTargetText: (text: string) => boolean;
+  firstId: number;
+  /** Takes the root's own text too when the root is itself a block. */
+  includeRoot?: boolean;
+  accept?: (run: Run) => boolean;
+}
+
+export function collectSegments(root: ParentNode, opts: Collect): Segment[] {
   const found: Segment[] = [];
+  const take = (block: HTMLElement) => {
+    for (const run of paragraphRuns(block)) {
+      if (opts.accept && !opts.accept(run)) continue;
+      const seg = serialize(run.parent, run.nodes, opts.firstId + found.length);
+      if (seg && !opts.isTargetText(stripMarkup(seg.source))) found.push(seg);
+    }
+  };
   const visit = (parent: ParentNode) => {
     for (const child of parent.children) {
       const role = roleOf(child);
       if (role === "skip" || role === "atom") continue;
-      if (role === "block" && child instanceof HTMLElement) {
-        for (const run of paragraphRuns(child)) {
-          const seg = serialize(run.parent, run.nodes, found.length + 1);
-          if (seg && !isTargetText(stripMarkup(seg.source))) found.push(seg);
-        }
-      }
+      if (role === "block" && child instanceof HTMLElement) take(child);
       visit(child);
       if (child.shadowRoot) visit(child.shadowRoot);
     }
   };
+  if (opts.includeRoot && root instanceof HTMLElement) {
+    const role = roleOf(root);
+    if (role === "skip" || role === "atom") return found;
+    if (role === "block") take(root);
+  }
   visit(root);
   return found;
 }
 
-interface Run {
+/** The block whose text holds this node; null inside code, hidden or untranslatable content. */
+export function blockOf(node: Node): HTMLElement | null {
+  let block: HTMLElement | null = null;
+  for (let el = node instanceof Element ? node : node.parentElement; el && el !== document.documentElement; el = el.parentElement) {
+    const role = roleOf(el);
+    if (role === "skip" || role === "atom") return null;
+    if (!block && role === "block" && el instanceof HTMLElement) block = el;
+  }
+  return block;
+}
+
+export interface Run {
   parent: HTMLElement;
   nodes: Node[];
 }

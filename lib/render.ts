@@ -56,8 +56,33 @@ export function restoreOriginal(seg: Segment, applied: Applied) {
   const marker = document.createComment("");
   seg.parent.insertBefore(marker, applied.current[0] ?? null);
   for (const node of applied.current) if (node.parentNode === seg.parent) seg.parent.removeChild(node);
-  seg.wrappers.forEach((w, i) => w.replaceChildren(...applied.wrapperChildren[i]!));
+  const atoms = new Set(seg.atoms);
+  seg.wrappers.forEach((w, i) => w.replaceChildren(...rejoin(applied.wrapperChildren[i]!, [...w.childNodes], atoms)));
   marker.replaceWith(...seg.nodes);
+}
+
+/**
+ * A wrapper's children once its atoms come back from the translation. Everything else that
+ * changed meanwhile was the page's doing and stays: what it removed stays gone, what it added stays.
+ */
+export function rejoin(before: Node[], now: Node[], atoms: Set<Node>): Node[] {
+  const had = new Set(before);
+  const present = new Set(now);
+  const out: Node[] = [];
+  let i = 0;
+  const takeAddedUntil = (stop?: Node) => {
+    for (; i < now.length && now[i] !== stop; i++) if (!had.has(now[i]!)) out.push(now[i]!);
+  };
+  for (const node of before) {
+    if (atoms.has(node)) out.push(node);
+    else if (present.has(node)) {
+      takeAddedUntil(node);
+      out.push(node);
+      i++;
+    }
+  }
+  takeAddedUntil();
+  return out;
 }
 
 function build(markup: Markup[], seg: Segment, clones: HTMLElement[]): Node[] {

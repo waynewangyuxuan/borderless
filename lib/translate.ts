@@ -132,7 +132,7 @@ function streamerFor(page: PageDoc, settings: Settings, signal: AbortSignal): St
  * It has its own abort: the batch that started it may finish first.
  */
 function briefFor(page: PageDoc, settings: Settings): { brief: Promise<Brief | null>; first: boolean } {
-  const key = `${settings.translator}\n${settings.target.code}\n${page.url}\n${page.segments.length}`;
+  const key = `${settings.translator}\n${settings.target.code}\n${page.url}`;
   const known = briefs.get(key);
   if (known) return { brief: known, first: false };
   const abort = new AbortController();
