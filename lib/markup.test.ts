@@ -36,6 +36,18 @@ describe("SegmentStream", () => {
     expect(s.push('好</t>\n<t id="4">世')).toEqual([{ id: 3, text: "你好" }]);
     expect(s.push("界</t>")).toEqual([{ id: 4, text: "世界" }]);
   });
+
+  it("expands keep ranges in reply order", () => {
+    const s = new SegmentStream();
+    expect(s.push('<keep ids="7-9, 12"/>\n<t id="13">好</t><keep ids="2')).toEqual([
+      { id: 7, text: null },
+      { id: 8, text: null },
+      { id: 9, text: null },
+      { id: 12, text: null },
+      { id: 13, text: "好" },
+    ]);
+    expect(s.push('0"/>')).toEqual([{ id: 20, text: null }]);
+  });
 });
 
 describe("isValidTranslation", () => {

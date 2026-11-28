@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { briefInstruction, parseBrief, type Brief } from "./brief";
 import { applyEdits, applyTerms, type Corrections, type Edit } from "./corrections";
-import { isValidTranslation } from "./markup";
+import { isValidTranslation, stripMarkup } from "./markup";
 import type { PageDoc, TranslateEvent } from "./protocol";
 import { PROVIDER_NAMES, missingKey, providerOf, reviews, type Provider, type Settings } from "./settings";
 import { SegmentStream } from "./stream";
@@ -28,7 +28,7 @@ const RULES = (lang: string, code: string) => `How to translate:
 - Render each term one way across the whole page.
 - When the source is not English, use the most common ${lang} rendering of each term; if there is none, pick one rendering from context and keep it.
 - Keep names of people, organizations, products, projects and models, and anything that looks like code, exactly as written.
-- A segment that is already in ${lang}, or is only a name, number or code, comes back unchanged.
+- A segment with nothing to translate stays as written: already in ${lang}, or only names, titles of cited works, numbers, file names or code. Decide by what a ${lang} reader needs, and keep a segment rather than copy it out.
 
 Inline tags:
 - <gN>…</gN> wraps formatted text such as a link or bold words. Keep each one exactly once with the same N, around the words that correspond to it; move it to wherever those words fall in ${lang} word order.
@@ -44,7 +44,9 @@ ${RULES(lang, code)}
 A brief for this page may follow the page. It describes the page and how its terms are handled; follow its tendency for terms it does not list.
 
 Reply with one line per requested segment, in the order requested, and nothing else:
-<t id="N">translation</t>`;
+<t id="N">translation</t>
+For segments that stay as written, do not repeat them; list them instead, with ranges for consecutive ids:
+<keep ids="40-75,80"/>`;
 }
 
 function reviewerPrompt(lang: string, code: string): string {
@@ -117,6 +119,9 @@ function store(key: string, entry: CacheEntry) {
 
 const briefs = new Map<string, Promise<Brief | null>>();
 
+/** Unparsed reply text this long means the model is no longer producing entries. */
+const RUNAWAY_CHARS = 12_000;
+
 function streamerFor(page: PageDoc, settings: Settings, signal: AbortSignal): Streamer {
   return providerOf(settings.translator) === "deepseek" ? deepseekStreamer(page, settings, signal) : claudeStreamer(page, settings, signal);
 }
@@ -134,7 +139,7 @@ function briefFor(page: PageDoc, settings: Settings): { brief: Promise<Brief | n
   const timer = setTimeout(() => abort.abort(), 60_000);
   const brief = (async () => {
     let text = "";
-    for await (const delta of streamerFor(page, settings, abort.signal)(briefInstruction(settings.target.name), "brief", () => undefined, () => {})) text += delta;
+    for await (const delta of streamerFor(page, settings, abort.signal)(briefInstruction(settings.target.name), "brief", () => undefined, () => {}, 1500)) text += delta;
     const parsed = parseBrief(text);
     console.info(`[mytranslator] brief (${parsed.fixes.length} fixes): ${parsed.text.replace(/\n/g, " | ")}`);
     return parsed;
@@ -164,6 +169,16 @@ export async function translate(page: PageDoc, ids: number[], settings: Settings
     if (hit?.t) emit({ type: "segment", id, text: hit.t, reviewed: reviews(settings) && hit.r === settings.reviewer });
     else missing.push(id);
   }
+  // A segment stays as written when it has nothing to translate.
+  const keep = (id: number) => {
+    const source = sources.get(id) ?? "";
+    emit({ type: "segment", id, text: source, reviewed: true });
+    store(keys.get(id)!, { t: source, r: "" });
+  };
+  // Without a single letter (numbers, prices, symbols) there is nothing to ask the model.
+  const letterless = missing.filter((id) => !/\p{L}/u.test(stripMarkup(sources.get(id) ?? "")));
+  for (const id of letterless) keep(id);
+  missing = missing.filter((id) => !letterless.includes(id));
   if (!missing.length) return emit({ type: "done" });
   const lacking = missingKey(settings);
   if (lacking) return emit({ type: "error", message: `请先在设置里填写 ${PROVIDER_NAMES[lacking]} API key` });
@@ -173,6 +188,7 @@ export async function translate(page: PageDoc, ids: number[], settings: Settings
   const known = first ? null : await brief;
   const stream = streamerFor(page, settings, signal);
   const sent = new Map<number, string>();
+  const kept: number[] = [];
 
   const ATTEMPTS = 3;
   for (let attempt = 0; attempt < ATTEMPTS && missing.length; attempt++) {
@@ -181,9 +197,22 @@ export async function translate(page: PageDoc, ids: number[], settings: Settings
     let firstAt: number | undefined;
     const parser = new SegmentStream();
     let refused = false;
-    for await (const delta of stream(translateTask(missing, known), `${missing.length} segments`, () => firstAt, () => (refused = true))) {
+    // A reply never needs much more than the source; the cap stops a model that loops.
+    const sourceChars = missing.reduce((n, id) => n + (sources.get(id)?.length ?? 0), 0);
+    const maxTokens = Math.min(64000, 1500 + Math.ceil(sourceChars * 1.5));
+    for await (const delta of stream(translateTask(missing, known), `${missing.length} segments`, () => firstAt, () => (refused = true), maxTokens)) {
+      if (parser.pending > RUNAWAY_CHARS) {
+        console.info(`[mytranslator] stopped a runaway reply: …${parser.tail(300).replace(/\n/g, " ")}`);
+        break;
+      }
       for (const t of parser.push(delta)) {
         if (!wanted.has(t.id)) continue;
+        if (t.text === null) {
+          wanted.delete(t.id);
+          kept.push(t.id);
+          keep(t.id);
+          continue;
+        }
         const text = polish(t.text, settings.target.code);
         const valid = isValidTranslation(sources.get(t.id) ?? "", text);
         if (!valid && attempt < ATTEMPTS - 1) continue;
@@ -196,14 +225,27 @@ export async function translate(page: PageDoc, ids: number[], settings: Settings
       }
     }
     if (refused) return emit({ type: "error", message: "Claude 拒绝翻译这部分内容" });
+    if (wanted.size) console.info(`[mytranslator] attempt ${attempt + 1}: ${wanted.size}/${missing.length} not returned: ${[...wanted].slice(0, 30).join(",")} …${parser.tail(200).replace(/\n/g, " ")}`);
     missing = [...wanted];
   }
   if (missing.length === ids.length) return emit({ type: "error", message: "没有返回译文，请稍后重试" });
   // Segments the model kept skipping stay in the original language.
   for (const id of missing) emit({ type: "segment", id, text: sources.get(id) ?? "", reviewed: true });
   if (missing.length) console.info(`[mytranslator] ${missing.length} segments left in the original after ${ATTEMPTS} attempts`);
+  logUnchanged(sent, kept, letterless, sources);
   if (first) await fixWithBrief(await brief, sent, sources, keys, settings, emit);
   emit({ type: "done" });
+}
+
+/** Measurement: segments kept as written (by the model or for having no letters) and ones copied out anyway. */
+function logUnchanged(sent: Map<number, string>, kept: number[], letterless: number[], sources: Map<number, string>) {
+  const copied = [...sent].filter(([id, text]) => text === sources.get(id));
+  const chars = (ids: number[]) => ids.reduce((n, id) => n + (sources.get(id)?.length ?? 0), 0);
+  const sample = copied.slice(0, 8).map(([, t]) => t.slice(0, 40).replace(/\s+/g, " ")).join(" ¦ ");
+  console.info(
+    `[mytranslator] kept ${kept.length} (${chars(kept)} chars), letterless ${letterless.length}, ` +
+      `copied ${copied.length}/${sent.size} (${chars(copied.map(([id]) => id))} chars): ${sample}`,
+  );
 }
 
 /** Segments translated before the brief existed take its replacements for wrong renderings. */
@@ -228,7 +270,7 @@ async function fixWithBrief(
 }
 
 /** Streams the model's reply to the page followed by one task. */
-type Streamer = (task: string, what: string, firstAt: () => number | undefined, onRefusal: () => void) => AsyncGenerator<string>;
+type Streamer = (task: string, what: string, firstAt: () => number | undefined, onRefusal: () => void, maxTokens: number) => AsyncGenerator<string>;
 
 function claudeStreamer(page: PageDoc, settings: Settings, signal: AbortSignal): Streamer {
   const client = new Anthropic({ apiKey: settings.apiKey, dangerouslyAllowBrowser: true });
@@ -240,14 +282,20 @@ function claudeStreamer(page: PageDoc, settings: Settings, signal: AbortSignal):
   };
   const pageBlock = { type: "text" as const, text: pageText(page), cache_control: { type: "ephemeral" as const } };
 
-  return async function* (task, what, firstAt, onRefusal) {
+  return async function* (task, what, firstAt, onRefusal, maxTokens) {
     const started = performance.now();
     const stream = client.beta.messages.stream(
-      { ...base, max_tokens: 64000, messages: [{ role: "user", content: [pageBlock, { type: "text", text: task }] }] },
+      { ...base, max_tokens: maxTokens, messages: [{ role: "user", content: [pageBlock, { type: "text", text: task }] }] },
       { signal },
     );
-    for await (const event of stream) {
-      if (event.type === "content_block_delta" && event.delta.type === "text_delta") yield event.delta.text;
+    let finished = false;
+    try {
+      for await (const event of stream) {
+        if (event.type === "content_block_delta" && event.delta.type === "text_delta") yield event.delta.text;
+      }
+      finished = true;
+    } finally {
+      if (!finished) stream.abort();
     }
     const final = await stream.finalMessage();
     logUsage(what, started, final.usage, `, first ${Math.round(firstAt() ?? -1)}ms`);
@@ -263,7 +311,7 @@ interface DeepSeekChunk {
 function deepseekStreamer(page: PageDoc, settings: Settings, signal: AbortSignal): Streamer {
   const system = translatorPrompt(settings.target.name, settings.target.code);
   const pageBlock = pageText(page);
-  return async function* (task, what, firstAt) {
+  return async function* (task, what, firstAt, _onRefusal, maxTokens) {
     const started = performance.now();
     const res = await fetch("https://api.deepseek.com/chat/completions", {
       method: "POST",
@@ -274,7 +322,7 @@ function deepseekStreamer(page: PageDoc, settings: Settings, signal: AbortSignal
         stream: true,
         stream_options: { include_usage: true },
         thinking: { type: "disabled" },
-        max_tokens: 64000,
+        max_tokens: maxTokens,
         messages: [
           { role: "system", content: system },
           { role: "user", content: `${pageBlock}\n\n${task}` },
@@ -285,19 +333,25 @@ function deepseekStreamer(page: PageDoc, settings: Settings, signal: AbortSignal
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     let buffer = "";
     let usage: DeepSeekChunk["usage"];
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += value;
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
-      for (const line of lines) {
-        if (!line.startsWith("data: ") || line === "data: [DONE]") continue;
-        const chunk = JSON.parse(line.slice(6)) as DeepSeekChunk;
-        if (chunk.usage) usage = chunk.usage;
-        const text = chunk.choices?.[0]?.delta?.content;
-        if (text) yield text;
+    let finished = false;
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += value;
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line.startsWith("data: ") || line === "data: [DONE]") continue;
+          const chunk = JSON.parse(line.slice(6)) as DeepSeekChunk;
+          if (chunk.usage) usage = chunk.usage;
+          const text = chunk.choices?.[0]?.delta?.content;
+          if (text) yield text;
+        }
       }
+      finished = true;
+    } finally {
+      if (!finished) void reader.cancel().catch(() => {});
     }
     console.info(
       `[mytranslator] ${what}: done ${Math.round(performance.now() - started)}ms, first ${Math.round(firstAt() ?? -1)}ms, ` +
