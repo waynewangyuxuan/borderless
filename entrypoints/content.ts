@@ -5,10 +5,21 @@ import type { PageStatus, TabMessage } from "@/lib/protocol";
 import { UI_ATTR } from "@/lib/segment";
 import { loadSettings } from "@/lib/settings";
 
+declare global {
+  interface Window {
+    __mytranslator?: boolean;
+  }
+}
+
+// Injected on demand (toolbar, shortcut) or registered for always-translate sites, so it can
+// arrive twice in one page; the second copy does nothing.
 export default defineContentScript({
-  matches: ["<all_urls>"],
+  matches: [],
+  registration: "runtime",
   runAt: "document_idle",
   async main() {
+    if (window.__mytranslator) return;
+    window.__mytranslator = true;
     const pill = new StatusPill(() => void translator.toggle());
     const translator = new PageTranslator((s) => pill.show(s));
 

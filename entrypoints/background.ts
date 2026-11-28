@@ -1,16 +1,23 @@
-import { TRANSLATE_PORT, type TestKeyResult, type TranslateEvent, type WorkRequest, type WorkerMessage } from "@/lib/protocol";
+import type { Browser } from "wxt/browser";
+import { TRANSLATE_PORT, type PageStatus, type TabMessage, type TestKeyResult, type TranslateEvent, type WorkRequest, type WorkerMessage } from "@/lib/protocol";
 import { loadSettings, missingKey } from "@/lib/settings";
 import { review, testKey, translate } from "@/lib/translate";
+
+const CONTENT = "/content-scripts/content.js";
+const AUTO_ID = "always-translate";
 
 export default defineBackground(() => {
   browser.runtime.onInstalled.addListener(async ({ reason }) => {
     if (reason === "install" && missingKey(await loadSettings())) await browser.runtime.openOptionsPage();
+    await syncAutoSites();
   });
+  browser.runtime.onStartup.addListener(() => void syncAutoSites());
+  browser.permissions.onRemoved.addListener(() => void syncAutoSites());
 
   browser.commands.onCommand.addListener(async (command) => {
     if (command !== "toggle") return;
     const [tab] = await browser.tabs.query({ active: true, lastFocusedWindow: true });
-    if (tab?.id !== undefined) await browser.tabs.sendMessage(tab.id, { type: "toggle" }).catch(() => {});
+    if (tab?.id !== undefined) await tabCall(tab.id, { type: "toggle" });
   });
 
   browser.runtime.onConnect.addListener((port) => {
@@ -32,13 +39,69 @@ export default defineBackground(() => {
   });
 
   browser.runtime.onMessage.addListener((msg: WorkerMessage, _sender, respond) => {
-    if (msg.type !== "test-key") return;
-    testKey(msg.provider, msg.apiKey)
-      .then(() => respond({ ok: true } satisfies TestKeyResult))
-      .catch((err) => respond({ ok: false, message: describe(err) } satisfies TestKeyResult));
-    return true;
+    if (msg.type === "test-key") {
+      testKey(msg.provider, msg.apiKey)
+        .then(() => respond({ ok: true } satisfies TestKeyResult))
+        .catch((err) => respond({ ok: false, message: describe(err) } satisfies TestKeyResult));
+      return true;
+    }
+    if (msg.type === "tab") {
+      void tabCall(msg.tabId, msg.msg).then(respond);
+      return true;
+    }
+    if (msg.type === "auto-sites") {
+      void syncAutoSites().then(() => respond(true));
+      return true;
+    }
   });
+
+  // The local test harness drives tabs through the same path as the toolbar.
+  (globalThis as { mytranslator?: unknown }).mytranslator = { tabCall };
 });
+
+/**
+ * Sends a message to the page's translator, injecting it first when the page has none yet.
+ * Injection works when the user just invoked the extension on this tab (activeTab) or the
+ * site is granted; otherwise, and on pages no extension may touch, the answer is undefined.
+ */
+async function tabCall(tabId: number, msg: TabMessage): Promise<PageStatus | undefined> {
+  const send = () => browser.tabs.sendMessage(tabId, msg) as Promise<PageStatus | undefined>;
+  try {
+    return await send();
+  } catch {
+    // No translator in this page yet.
+  }
+  if (msg.type === "status") {
+    const tab = await browser.tabs.get(tabId).catch(() => undefined);
+    return tab?.url && /^https?:/.test(tab.url) && !/chromewebstore\.google\.com|chrome\.google\.com\/webstore/.test(tab.url)
+      ? { state: "off", done: 0, total: 0 }
+      : undefined;
+  }
+  try {
+    await browser.scripting.executeScript({ target: { tabId }, files: [CONTENT] });
+    return await send();
+  } catch {
+    return undefined;
+  }
+}
+
+/** Always-translate sites the user granted get the translator registered on load. */
+async function syncAutoSites() {
+  const { autoSites } = await loadSettings();
+  const granted = await Promise.all(
+    autoSites.map(async (host) => ((await browser.permissions.contains({ origins: [originOf(host)] })) ? originOf(host) : null)),
+  );
+  const matches = granted.filter((m): m is string => Boolean(m));
+  const existing = await browser.scripting.getRegisteredContentScripts({ ids: [AUTO_ID] });
+  if (existing.length) await browser.scripting.unregisterContentScripts({ ids: [AUTO_ID] });
+  if (!matches.length) return;
+  const script: Browser.scripting.RegisteredContentScript = { id: AUTO_ID, matches, js: [CONTENT], runAt: "document_idle", persistAcrossSessions: true };
+  await browser.scripting.registerContentScripts([script]);
+}
+
+export function originOf(host: string): string {
+  return `*://${host}/*`;
+}
 
 function describe(err: unknown): string {
   if (err && typeof err === "object" && "status" in err) {

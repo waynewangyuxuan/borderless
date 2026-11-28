@@ -1,4 +1,4 @@
-import type { PageStatus, TabMessage } from "@/lib/protocol";
+import type { PageStatus, TabMessage, WorkerMessage } from "@/lib/protocol";
 import { icon, type IconName } from "@/lib/icons";
 import { PROVIDER_NAMES, loadSettings, missingKey, updateSettings } from "@/lib/settings";
 
@@ -27,8 +27,10 @@ function label(name: IconName, text: string) {
   toggle.querySelector("span")!.textContent = text;
 }
 
+// The background injects the translator on demand; opening this popup grants it this tab.
 async function send(tabId: number, msg: TabMessage): Promise<PageStatus | undefined> {
-  return browser.tabs.sendMessage(tabId, msg).catch(() => undefined);
+  const req: WorkerMessage = { type: "tab", tabId, msg };
+  return browser.runtime.sendMessage(req).catch(() => undefined);
 }
 
 function render(status: PageStatus | undefined) {
@@ -65,9 +67,17 @@ async function init() {
   auto.checked = settings.autoSites.includes(host);
   auto.disabled = !host;
   auto.addEventListener("change", async () => {
+    const origins = [`*://${host}/*`];
+    // The permission prompt needs this click, so it comes before anything else is awaited.
+    if (auto.checked && !(await browser.permissions.request({ origins }))) {
+      auto.checked = false;
+      return;
+    }
     const { autoSites } = await loadSettings();
     const next = autoSites.filter((h) => h !== host);
     await updateSettings({ autoSites: auto.checked ? [...next, host] : next });
+    if (!auto.checked) await browser.permissions.remove({ origins }).catch(() => false);
+    await browser.runtime.sendMessage({ type: "auto-sites" } satisfies WorkerMessage);
   });
   if (tab?.id === undefined) return render(undefined);
   const tabId = tab.id;
