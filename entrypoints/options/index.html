@@ -34,6 +34,11 @@
           <p class="hint">默认 claude-haiku-5-5：先快速出整页译文。</p>
         </section>
         <section>
+          <label for="deepseek-key">DeepSeek API key（可选）</label>
+          <input id="deepseek-key" type="password" placeholder="sk-…" autocomplete="off" spellcheck="false" />
+          <p class="hint">翻译模型填 deepseek-flash 或 deepseek-v4-pro 时使用。</p>
+        </section>
+        <section>
           <label for="reviewer">校对模型</label>
           <input id="reviewer" type="text" spellcheck="false" />
           <p class="hint">默认 claude-opus-5-5：只读不写，指出该改的词句，由插件替换。留空则不校对。</p>

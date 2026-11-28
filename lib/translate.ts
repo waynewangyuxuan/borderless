@@ -117,8 +117,45 @@ export async function translate(page: PageDoc, ids: number[], settings: Settings
     else missing.push(id);
   }
   if (!missing.length) return emit({ type: "done" });
-  if (!settings.apiKey) return emit({ type: "error", message: "请先在设置里填写 Claude API key" });
+  if (!settings.apiKey && !settings.translator.startsWith("deepseek")) return emit({ type: "error", message: "请先在设置里填写 Claude API key" });
 
+  const stream = settings.translator.startsWith("deepseek")
+    ? deepseekStreamer(page, settings, signal)
+    : claudeStreamer(page, settings, signal);
+  if (!stream) return emit({ type: "error", message: "请先在设置里填写 DeepSeek API key" });
+
+  const ATTEMPTS = 3;
+  for (let attempt = 0; attempt < ATTEMPTS && missing.length; attempt++) {
+    const wanted = new Set(missing);
+    const started = performance.now();
+    let firstAt: number | undefined;
+    const parser = new SegmentStream();
+    let refused = false;
+    for await (const delta of stream(missing, `${missing.length} segments`, () => firstAt, () => (refused = true))) {
+      for (const t of parser.push(delta)) {
+        if (!wanted.has(t.id)) continue;
+        const text = polish(t.text, settings.target.code);
+        const valid = isValidTranslation(sources.get(t.id) ?? "", text);
+        if (!valid && attempt < ATTEMPTS - 1) continue;
+        wanted.delete(t.id);
+        firstAt ??= performance.now() - started;
+        emit({ type: "segment", id: t.id, text, reviewed: false });
+        if (valid) store(keys.get(t.id)!, { t: text, r: "" });
+      }
+    }
+    if (refused) return emit({ type: "error", message: "Claude 拒绝翻译这部分内容" });
+    missing = [...wanted];
+  }
+  if (missing.length === ids.length) return emit({ type: "error", message: "没有返回译文，请稍后重试" });
+  // Segments the model kept skipping stay in the original language.
+  for (const id of missing) emit({ type: "segment", id, text: sources.get(id) ?? "", reviewed: true });
+  if (missing.length) console.info(`[mytranslator] ${missing.length} segments left in the original after ${ATTEMPTS} attempts`);
+  emit({ type: "done" });
+}
+
+type Streamer = (ids: number[], what: string, firstAt: () => number | undefined, onRefusal: () => void) => AsyncGenerator<string>;
+
+function claudeStreamer(page: PageDoc, settings: Settings, signal: AbortSignal): Streamer {
   const client = new Anthropic({ apiKey: settings.apiKey, dangerouslyAllowBrowser: true });
   const base = {
     model: settings.translator,
@@ -131,55 +168,84 @@ export async function translate(page: PageDoc, ids: number[], settings: Settings
   // Batches of one page share the page as a cached prefix. Parallel batches would each
   // write that cache, so the first batch also pre-warms it and later ones wait for that.
   const warmKey = `${settings.translator}\n${page.url}\n${page.segments.length}`;
-  const warm = warmups.get(warmKey);
-  if (warm) await warm;
-  else {
+  let warm = warmups.get(warmKey);
+  const first = !warm;
+  if (!warm) {
     const started = performance.now();
-    const p = client.beta.messages
+    warm = client.beta.messages
       .create({ ...base, max_tokens: 0, messages: [{ role: "user", content: [pageBlock, { type: "text", text: "warmup" }] }] }, { signal })
       .then((m) => logUsage("prewarm", started, m.usage))
       .catch(() => warmups.delete(warmKey));
-    warmups.set(warmKey, p);
+    warmups.set(warmKey, warm);
     setTimeout(() => warmups.delete(warmKey), 4 * 60 * 1000);
   }
 
-  const ATTEMPTS = 3;
-  for (let attempt = 0; attempt < ATTEMPTS && missing.length; attempt++) {
-    const wanted = new Set(missing);
+  return async function* (ids, what, firstAt, onRefusal) {
+    if (!first) await warm;
     const started = performance.now();
-    let firstAt: number | undefined;
     const stream = client.beta.messages.stream(
-      {
-        ...base,
-        max_tokens: 64000,
-        messages: [{ role: "user", content: [pageBlock, { type: "text", text: `Translate these segments: ${missing.join(", ")}` }] }],
-      },
+      { ...base, max_tokens: 64000, messages: [{ role: "user", content: [pageBlock, { type: "text", text: `Translate these segments: ${ids.join(", ")}` }] }] },
       { signal },
     );
-    const parser = new SegmentStream();
     for await (const event of stream) {
-      if (event.type !== "content_block_delta" || event.delta.type !== "text_delta") continue;
-      for (const t of parser.push(event.delta.text)) {
-        if (!wanted.has(t.id)) continue;
-        const text = polish(t.text, settings.target.code);
-        const valid = isValidTranslation(sources.get(t.id) ?? "", text);
-        if (!valid && attempt < ATTEMPTS - 1) continue;
-        wanted.delete(t.id);
-        firstAt ??= performance.now() - started;
-        emit({ type: "segment", id: t.id, text, reviewed: false });
-        if (valid) store(keys.get(t.id)!, { t: text, r: "" });
-      }
+      if (event.type === "content_block_delta" && event.delta.type === "text_delta") yield event.delta.text;
     }
     const final = await stream.finalMessage();
-    logUsage(`${missing.length} segments`, started, final.usage, `, first ${Math.round(firstAt ?? -1)}ms`);
-    if (final.stop_reason === "refusal") return emit({ type: "error", message: "Claude 拒绝翻译这部分内容" });
-    missing = [...wanted];
-  }
-  if (missing.length === ids.length) return emit({ type: "error", message: "没有返回译文，请稍后重试" });
-  // Segments the model kept skipping stay in the original language.
-  for (const id of missing) emit({ type: "segment", id, text: sources.get(id) ?? "", reviewed: true });
-  if (missing.length) console.info(`[mytranslator] ${missing.length} segments left in the original after ${ATTEMPTS} attempts`);
-  emit({ type: "done" });
+    logUsage(what, started, final.usage, `, first ${Math.round(firstAt() ?? -1)}ms`);
+    if (final.stop_reason === "refusal") onRefusal();
+  };
+}
+
+interface DeepSeekChunk {
+  choices?: { delta?: { content?: string } }[];
+  usage?: { prompt_cache_hit_tokens?: number; prompt_cache_miss_tokens?: number; completion_tokens?: number };
+}
+
+function deepseekStreamer(page: PageDoc, settings: Settings, signal: AbortSignal): Streamer | null {
+  if (!settings.deepseekKey) return null;
+  const system = translatorPrompt(settings.target.name);
+  const pageBlock = pageText(page);
+  return async function* (ids, what, firstAt) {
+    const started = performance.now();
+    const res = await fetch("https://api.deepseek.com/chat/completions", {
+      method: "POST",
+      signal,
+      headers: { "content-type": "application/json", authorization: `Bearer ${settings.deepseekKey}` },
+      body: JSON.stringify({
+        model: settings.translator,
+        stream: true,
+        stream_options: { include_usage: true },
+        thinking: { type: "disabled" },
+        max_tokens: 64000,
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content: `${pageBlock}\n\nTranslate these segments: ${ids.join(", ")}` },
+        ],
+      }),
+    });
+    if (!res.ok || !res.body) throw new Error(`DeepSeek ${res.status}: ${(await res.text()).slice(0, 160)}`);
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = "";
+    let usage: DeepSeekChunk["usage"];
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += value;
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        if (!line.startsWith("data: ") || line === "data: [DONE]") continue;
+        const chunk = JSON.parse(line.slice(6)) as DeepSeekChunk;
+        if (chunk.usage) usage = chunk.usage;
+        const text = chunk.choices?.[0]?.delta?.content;
+        if (text) yield text;
+      }
+    }
+    console.info(
+      `[mytranslator] ${what}: done ${Math.round(performance.now() - started)}ms, first ${Math.round(firstAt() ?? -1)}ms, ` +
+        `in 0 cache-read ${usage?.prompt_cache_hit_tokens ?? 0} cache-write ${usage?.prompt_cache_miss_tokens ?? 0} out ${usage?.completion_tokens ?? 0}`,
+    );
+  };
 }
 
 export async function review(

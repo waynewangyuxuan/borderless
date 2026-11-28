@@ -8,6 +8,7 @@ const status = $("key-status");
 const lang = $<HTMLSelectElement>("lang");
 const translator = $<HTMLInputElement>("translator");
 const reviewer = $<HTMLInputElement>("reviewer");
+const deepseekKey = $<HTMLInputElement>("deepseek-key");
 const ready = $("ready");
 
 function say(text: string, kind: "ok" | "bad" | "" = "") {
@@ -37,6 +38,7 @@ async function init() {
   key.value = s.apiKey;
   translator.value = s.translator;
   reviewer.value = s.reviewer;
+  deepseekKey.value = s.deepseekKey;
   for (const l of LANGUAGES) lang.add(new Option(l.label, l.code));
   lang.value = s.target.code;
   ready.hidden = !s.apiKey;
@@ -47,6 +49,7 @@ async function init() {
   lang.addEventListener("change", () => updateSettings({ target: LANGUAGES.find((l) => l.code === lang.value)! }));
   translator.addEventListener("change", () => updateSettings({ translator: translator.value.trim() || DEFAULT_TRANSLATOR }));
   reviewer.addEventListener("change", () => updateSettings({ reviewer: reviewer.value.trim() }));
+  deepseekKey.addEventListener("change", () => updateSettings({ deepseekKey: deepseekKey.value.trim() }));
 }
 
 void init();

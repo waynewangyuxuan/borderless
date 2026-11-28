@@ -14,6 +14,7 @@ export const LANGUAGES: TargetLanguage[] = [
 
 export interface Settings {
   apiKey: string;
+  deepseekKey: string;
   translator: string;
   reviewer: string;
   target: TargetLanguage;
@@ -25,6 +26,7 @@ export const DEFAULT_REVIEWER = "claude-opus-5-5";
 
 const DEFAULTS: Settings = {
   apiKey: "",
+  deepseekKey: "",
   translator: DEFAULT_TRANSLATOR,
   reviewer: DEFAULT_REVIEWER,
   target: LANGUAGES[0]!,
