@@ -55,7 +55,8 @@ Open source: https://github.com/waynewangyuxuan/borderless
 - Icon: `public/icon/128.png` (already in the zip).
 - Screenshots, 1280×800: from `verify.mjs screens` (see `.wayne/verify/features/release.md`); upload
   the translated shots, optionally with one original for contrast. Up to 5.
-- Small promo tile 440×280: optional, not made yet.
+- Small promo tile 440×280: `node .wayne/verify/scripts/render-tile.mjs <out.png>` (icon and wordmark).
+- `.output/store-upload/` holds the zip, icon, screenshots and tile, ready to upload.
 
 ## Privacy practices
 
