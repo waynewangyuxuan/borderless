@@ -26,14 +26,34 @@ export interface PageStatus {
   state: PageState;
   done: number;
   total: number;
+  /** Images whose text is being read; they finish after the page text, as they come into view. */
+  images: { done: number; total: number };
   error?: string;
 }
+
+/** A region of the visible tab, in CSS pixels. */
+export interface Crop {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface ImageText {
+  source: string;
+  text: string;
+}
+
+export type CaptureResult = { ok: true; jpeg: string } | { ok: false; message: string };
+export type ImageResult = { ok: true; blocks: ImageText[] } | { ok: false; message: string };
 
 export type TabMessage = { type: "toggle" } | { type: "status" };
 
 export type WorkerMessage =
   | { type: "test-key"; provider: "deepseek" | "claude"; apiKey: string }
   | { type: "tab"; tabId: number; msg: TabMessage }
-  | { type: "auto-sites" };
+  | { type: "auto-sites" }
+  | { type: "capture"; crop: Crop; ratio: number }
+  | { type: "image"; src: string; jpeg: string };
 
 export type TestKeyResult = { ok: true } | { ok: false; message: string };

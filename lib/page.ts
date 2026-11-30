@@ -1,4 +1,5 @@
 import type { Browser } from "wxt/browser";
+import { ImageTranslator } from "./images";
 import { isInLanguage } from "./lang";
 import { TRANSLATE_PORT, type PageDoc, type PageState, type PageStatus, type TranslateEvent, type WorkRequest } from "./protocol";
 import { adaptStyle, applyTranslation, restoreOriginal, restoreStyle, type Applied, type SavedStyle } from "./render";
@@ -60,11 +61,15 @@ export class PageTranslator {
   private changes: MutationRecord[] = [];
   private settleTimer = 0;
   private settleSince = 0;
+  private images = new ImageTranslator(
+    () => this.onChange(this.status()),
+    (dom) => this.quiet(() => keepReadingPosition([...this.segments.values()], (s) => rectOf(s, this.applied.get(s.id)), dom)),
+  );
 
   constructor(private onChange: (status: PageStatus) => void) {}
 
   status(): PageStatus {
-    return { state: this.state, done: this.applied.size + this.kept.size, total: this.segments.size, error: this.error };
+    return { state: this.state, done: this.applied.size + this.kept.size, total: this.segments.size, images: this.images.counts(), error: this.error };
   }
 
   toggle(): PageStatus {
@@ -85,6 +90,7 @@ export class PageTranslator {
     this.reviewing = reviews(settings);
     this.segments.clear();
     this.watch();
+    this.images.start();
     const found = this.collect(document.body, false);
     this.firstPass = new Set(found.map((s) => s.id));
     const missing = this.readingOrder(this.queueKnown(found));
@@ -111,6 +117,7 @@ export class PageTranslator {
 
   stop() {
     this.run++;
+    this.images.stop();
     this.unwatch();
     for (const [port, end] of this.ports) {
       port.disconnect();
@@ -278,6 +285,7 @@ export class PageTranslator {
       }
     });
     const found: Segment[] = [];
+    for (const root of fresh) if (root.isConnected) this.images.scan(root);
     for (const root of fresh) {
       if (!root.isConnected || !root.parentElement || !blockOf(root.parentElement) || hasAncestorIn(root, fresh)) continue;
       found.push(...this.collect(root, root !== document.body));
