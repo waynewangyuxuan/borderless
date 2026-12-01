@@ -107,7 +107,10 @@ export class PageTranslator {
     const screenPage = this.page(screen, true);
     let firstReview = Promise.resolve();
     const screenDone = runLimited(
-      chunk(screen, 0, (id) => this.segments.get(id)?.source.length ?? 0, SCREEN_CHARS, SCREEN_MAX).map((ids) => () => this.request({ kind: "translate", page: screenPage, ids, screen: true }, run)),
+      chunk(screen, 0, (id) => this.segments.get(id)?.source.length ?? 0, SCREEN_CHARS, SCREEN_MAX).map((ids, i) =>
+        // With nothing past the screen, the first screen batch reads the whole page and starts the brief.
+        rest.length || i ? () => this.request({ kind: "translate", page: screenPage, ids, screen: true }, run) : () => this.request({ kind: "translate", page: this.page(ids), ids }, run),
+      ),
       SCREEN_PARALLEL,
     ).then(() => {
       firstReview = this.reviewUnreviewed(run, screen);
