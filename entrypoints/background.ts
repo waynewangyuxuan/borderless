@@ -1,5 +1,6 @@
 import type { Browser } from "wxt/browser";
-import { TRANSLATE_PORT, type PageStatus, type TabMessage, type TestKeyResult, type TranslateEvent, type WorkRequest, type WorkerMessage } from "@/lib/protocol";
+import { captureCrop, readImage } from "@/lib/image";
+import { TRANSLATE_PORT, type CaptureResult, type ImageResult, type PageStatus, type TabMessage, type TestKeyResult, type TranslateEvent, type WorkRequest, type WorkerMessage } from "@/lib/protocol";
 import { loadSettings, missingKey } from "@/lib/settings";
 import { review, testKey, translate } from "@/lib/translate";
 
@@ -30,7 +31,7 @@ export default defineBackground(() => {
       };
       try {
         const settings = await loadSettings();
-        if (req.kind === "translate") await translate(req.page, req.ids, settings, emit, abort.signal);
+        if (req.kind === "translate") await translate(req.page, req.ids, settings, emit, abort.signal, req.screen);
         else await review(req.page, req.ids, req.translations, settings, emit, abort.signal);
       } catch (err) {
         if (!abort.signal.aborted) emit({ type: "error", message: describe(err) });
@@ -38,7 +39,22 @@ export default defineBackground(() => {
     });
   });
 
-  browser.runtime.onMessage.addListener((msg: WorkerMessage, _sender, respond) => {
+  browser.runtime.onMessage.addListener((msg: WorkerMessage, sender, respond) => {
+    if (msg.type === "capture") {
+      const windowId = sender.tab?.windowId;
+      if (windowId === undefined) return;
+      captureCrop(windowId, msg.crop, msg.ratio)
+        .then((jpeg) => respond({ ok: true, jpeg } satisfies CaptureResult))
+        .catch((err) => respond({ ok: false, message: describe(err) } satisfies CaptureResult));
+      return true;
+    }
+    if (msg.type === "image") {
+      loadSettings()
+        .then((settings) => readImage(msg.src, msg.jpeg, settings))
+        .then((blocks) => respond({ ok: true, blocks } satisfies ImageResult))
+        .catch((err) => respond({ ok: false, message: describe(err) } satisfies ImageResult));
+      return true;
+    }
     if (msg.type === "test-key") {
       testKey(msg.provider, msg.apiKey)
         .then(() => respond({ ok: true } satisfies TestKeyResult))
@@ -49,6 +65,14 @@ export default defineBackground(() => {
       void tabCall(msg.tabId, msg.msg).then(respond);
       return true;
     }
+    if (msg.type === "offer-auto") {
+      // Chrome asks for a site permission only on a click in our own page, so the popup takes it from here.
+      void browser.storage.session
+        .set({ offer: msg.host })
+        .then(() => browser.action.openPopup())
+        .catch(() => undefined);
+      return false;
+    }
     if (msg.type === "auto-sites") {
       void syncAutoSites().then(() => respond(true));
       return true;
@@ -56,7 +80,7 @@ export default defineBackground(() => {
   });
 
   // The local test harness drives tabs through the same path as the toolbar.
-  (globalThis as { borderless?: unknown }).borderless = { tabCall };
+  (globalThis as { borderless?: unknown }).borderless = { tabCall, syncAutoSites };
 });
 
 /**
@@ -74,7 +98,7 @@ async function tabCall(tabId: number, msg: TabMessage): Promise<PageStatus | und
   if (msg.type === "status") {
     const tab = await browser.tabs.get(tabId).catch(() => undefined);
     return tab?.url && /^https?:/.test(tab.url) && !/chromewebstore\.google\.com|chrome\.google\.com\/webstore/.test(tab.url)
-      ? { state: "off", done: 0, total: 0 }
+      ? { state: "off", done: 0, total: 0, images: { done: 0, total: 0 } }
       : undefined;
   }
   try {
@@ -95,7 +119,7 @@ async function syncAutoSites() {
   const existing = await browser.scripting.getRegisteredContentScripts({ ids: [AUTO_ID] });
   if (existing.length) await browser.scripting.unregisterContentScripts({ ids: [AUTO_ID] });
   if (!matches.length) return;
-  const script: Browser.scripting.RegisteredContentScript = { id: AUTO_ID, matches, js: [CONTENT], runAt: "document_idle", persistAcrossSessions: true };
+  const script: Browser.scripting.RegisteredContentScript = { id: AUTO_ID, matches, js: [CONTENT], runAt: "document_start", persistAcrossSessions: true };
   await browser.scripting.registerContentScripts([script]);
 }
 

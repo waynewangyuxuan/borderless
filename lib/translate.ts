@@ -126,13 +126,17 @@ function streamerFor(page: PageDoc, settings: Settings, signal: AbortSignal): St
   return providerOf(settings.translator) === "deepseek" ? deepseekStreamer(page, settings, signal) : claudeStreamer(page, settings, signal);
 }
 
+function briefKey(page: PageDoc, settings: Settings): string {
+  return `${settings.translator}\n${settings.target.code}\n${page.url}`;
+}
+
 /**
  * One brief per page, shared by its batches. It reads the page with the translator's own
  * prefix, so it also puts the page in the provider's prompt cache for the batches after it.
  * It has its own abort: the batch that started it may finish first.
  */
 function briefFor(page: PageDoc, settings: Settings): { brief: Promise<Brief | null>; first: boolean } {
-  const key = `${settings.translator}\n${settings.target.code}\n${page.url}`;
+  const key = briefKey(page, settings);
   const known = briefs.get(key);
   if (known) return { brief: known, first: false };
   const abort = new AbortController();
@@ -158,7 +162,7 @@ function translateTask(ids: number[], brief: Brief | null): string {
   return `${brief ? `<brief>\n${brief.text}\n</brief>\n\n` : ""}Translate these segments: ${ids.join(", ")}`;
 }
 
-export async function translate(page: PageDoc, ids: number[], settings: Settings, emit: Emit, signal: AbortSignal): Promise<void> {
+export async function translate(page: PageDoc, ids: number[], settings: Settings, emit: Emit, signal: AbortSignal, screen = false): Promise<void> {
   const sources = new Map(page.segments.map((s) => [s.id, s.source]));
   const keys = new Map(await Promise.all(ids.map(async (id) => [id, await cacheKey(settings, sources.get(id) ?? "")] as const)));
   const cached = await browser.storage.local.get([...keys.values()]);
@@ -183,8 +187,9 @@ export async function translate(page: PageDoc, ids: number[], settings: Settings
   const lacking = missingKey(settings);
   if (lacking) return emit({ type: "error", message: `请先在设置里填写 ${PROVIDER_NAMES[lacking]} API key` });
 
-  // The first batch (the screen the reader is looking at) does not wait for the brief.
-  const { brief, first } = briefFor(page, settings);
+  // The batch that starts the brief goes on without it and the rest wait for it. The screen being read
+  // never waits, nor starts a brief from its short context; both are fixed with the brief afterwards.
+  const { brief, first } = screen ? { brief: null, first: true } : briefFor(page, settings);
   const known = first ? null : await brief;
   const stream = streamerFor(page, settings, signal);
   const sent = new Map<number, string>();
@@ -233,7 +238,8 @@ export async function translate(page: PageDoc, ids: number[], settings: Settings
   for (const id of missing) emit({ type: "segment", id, text: sources.get(id) ?? "", reviewed: true });
   if (missing.length) console.info(`[borderless] ${missing.length} segments left in the original after ${ATTEMPTS} attempts`);
   logUnchanged(sent, kept, letterless, sources);
-  if (first) await fixWithBrief(await brief, sent, sources, keys, settings, emit);
+  const fix = screen ? briefs.get(briefKey(page, settings)) : first ? brief : null;
+  if (fix) await fixWithBrief(await fix, sent, sources, keys, settings, emit);
   emit({ type: "done" });
 }
 

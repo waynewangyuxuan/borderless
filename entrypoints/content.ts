@@ -1,7 +1,7 @@
 import monoFont from "@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2?inline";
 import { icon } from "@/lib/icons";
 import { PageTranslator } from "@/lib/page";
-import type { PageStatus, TabMessage } from "@/lib/protocol";
+import type { PageStatus, TabMessage, WorkerMessage } from "@/lib/protocol";
 import { UI_ATTR } from "@/lib/segment";
 import { loadSettings } from "@/lib/settings";
 
@@ -28,12 +28,26 @@ export default defineContentScript({
     });
 
     const { autoSites } = await loadSettings();
-    if (autoSites.includes(location.hostname)) void translator.start();
+    if (!autoSites.includes(location.hostname)) {
+      pill.offer = () => void browser.runtime.sendMessage({ type: "offer-auto", host: location.hostname } satisfies WorkerMessage);
+      return;
+    }
+    await parsed();
+    void translator.start();
   },
 });
 
+/** Always-translate sites load the script at document start; translation starts once the HTML is parsed. */
+function parsed(): Promise<void> {
+  if (document.readyState !== "loading") return Promise.resolve();
+  return new Promise((resolve) => document.addEventListener("DOMContentLoaded", () => resolve(), { once: true }));
+}
+
 class StatusPill {
+  /** On a site that is not always translated, a finished page offers to always translate it. */
+  offer: (() => void) | null = null;
   private host: HTMLElement | null = null;
+  private offerChip!: HTMLElement;
   private label!: HTMLElement;
   private glyph!: HTMLElement;
   private button!: HTMLButtonElement;
@@ -64,7 +78,8 @@ class StatusPill {
     this.label.textContent = text;
     this.label.hidden = !text;
     this.button.title = title;
-    if (s.state === "done") this.hideTimer = window.setTimeout(() => host.classList.add("rest"), 1600);
+    this.offerChip.hidden = !(s.state === "done" && this.offer);
+    if (s.state === "done") this.hideTimer = window.setTimeout(() => host.classList.add("rest"), this.offerChip.hidden ? 1600 : 8000);
   }
 
   private mount() {
@@ -103,13 +118,25 @@ class StatusPill {
         :host(.rest) button:hover { width: auto; max-width: 360px; min-width: 34px; height: auto; padding: 9px 14px 8px; opacity: 1; background: #2e2e38; border-color: rgba(255,255,255,.09); }
         :host(.rest) button:hover .face { display: flex; }
         :host(.rest) .label { white-space: nowrap; }
+        .row { display: flex; align-items: center; gap: 8px; }
+        .offer {
+          padding: 8px 13px; border: 1px solid #d9d9e3; border-radius: 999px; cursor: pointer;
+          font: 500 12px/1.2 -apple-system, "PingFang SC", system-ui, sans-serif; color: #2e2e38; background: #f9f9fb;
+        }
+        .offer:hover { border-color: #9494a8; }
+        .offer[hidden], :host(.rest) .offer { display: none; }
       </style>
-      <button><span class="face"><span class="glyph"></span><span class="label"></span></span><span class="track"><span class="bar"></span></span></button>`;
+      <div class="row"><span class="offer" role="button" hidden>总是翻译此站</span><button><span class="face"><span class="glyph"></span><span class="label"></span></span><span class="track"><span class="bar"></span></span></button></div>`;
     this.label = root.querySelector(".label")!;
     this.bar = root.querySelector(".bar")!;
     this.glyph = root.querySelector(".glyph")!;
     this.button = root.querySelector("button")!;
     this.button.addEventListener("click", this.onClick);
+    this.offerChip = root.querySelector(".offer")!;
+    this.offerChip.addEventListener("click", () => {
+      this.offerChip.hidden = true;
+      this.offer?.();
+    });
     document.documentElement.append(host);
     this.host = host;
   }
