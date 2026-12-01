@@ -287,7 +287,8 @@ export class PageTranslator {
     const found: Segment[] = [];
     for (const root of fresh) if (root.isConnected) this.images.scan(root);
     for (const root of fresh) {
-      if (!root.isConnected || !root.parentElement || !blockOf(root.parentElement) || hasAncestorIn(root, fresh)) continue;
+      if (!root.isConnected || hasAncestorIn(root, fresh)) continue;
+      if (root !== document.body && !(root.parentElement && blockOf(root.parentElement))) continue;
       found.push(...this.collect(root, root !== document.body));
     }
     const missing = this.queueKnown(found);
