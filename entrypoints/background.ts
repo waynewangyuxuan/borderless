@@ -65,6 +65,14 @@ export default defineBackground(() => {
       void tabCall(msg.tabId, msg.msg).then(respond);
       return true;
     }
+    if (msg.type === "offer-auto") {
+      // Chrome asks for a site permission only on a click in our own page, so the popup takes it from here.
+      void browser.storage.session
+        .set({ offer: msg.host })
+        .then(() => browser.action.openPopup())
+        .catch(() => undefined);
+      return false;
+    }
     if (msg.type === "auto-sites") {
       void syncAutoSites().then(() => respond(true));
       return true;

@@ -66,6 +66,9 @@ async function init() {
   $("site").textContent = host || "当前页面";
   auto.checked = settings.autoSites.includes(host);
   auto.disabled = !host;
+  const { offer } = await browser.storage.session.get("offer");
+  if (offer) void browser.storage.session.remove("offer");
+  if (offer === host && !auto.checked) auto.closest("label")!.classList.add("offered");
   auto.addEventListener("change", async () => {
     const origins = [`*://${host}/*`];
     // The permission prompt needs this click, so it comes before anything else is awaited.

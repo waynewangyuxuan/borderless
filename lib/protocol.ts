@@ -54,6 +54,7 @@ export type WorkerMessage =
   | { type: "tab"; tabId: number; msg: TabMessage }
   | { type: "auto-sites" }
   | { type: "capture"; crop: Crop; ratio: number }
-  | { type: "image"; src: string; jpeg: string };
+  | { type: "image"; src: string; jpeg: string }
+  | { type: "offer-auto"; host: string };
 
 export type TestKeyResult = { ok: true } | { ok: false; message: string };
