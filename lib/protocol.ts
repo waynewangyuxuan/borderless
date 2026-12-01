@@ -12,7 +12,7 @@ export interface PageDoc {
 }
 
 export type WorkRequest =
-  | { kind: "translate"; page: PageDoc; ids: number[] }
+  | { kind: "translate"; page: PageDoc; ids: number[]; screen?: boolean }
   | { kind: "review"; page: PageDoc; ids: number[]; translations: Record<number, string> };
 
 export type TranslateEvent =

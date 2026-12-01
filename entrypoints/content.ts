@@ -28,9 +28,17 @@ export default defineContentScript({
     });
 
     const { autoSites } = await loadSettings();
-    if (autoSites.includes(location.hostname)) void translator.start();
+    if (!autoSites.includes(location.hostname)) return;
+    await parsed();
+    void translator.start();
   },
 });
+
+/** Always-translate sites load the script at document start; translation starts once the HTML is parsed. */
+function parsed(): Promise<void> {
+  if (document.readyState !== "loading") return Promise.resolve();
+  return new Promise((resolve) => document.addEventListener("DOMContentLoaded", () => resolve(), { once: true }));
+}
 
 class StatusPill {
   private host: HTMLElement | null = null;

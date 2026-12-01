@@ -9,6 +9,9 @@ import { loadSettings, reviews } from "./settings";
 // The screen being read goes first in a small batch. The rest goes in large chunks so each
 // request sees more of the page at once and fewer requests reread it.
 const FIRST_BATCH = 20;
+const SCREEN_CHARS = 1_200;
+const SCREEN_MAX = 12;
+const SCREEN_PARALLEL = 6;
 const CHUNK_CHARS = 12_000;
 const CHUNK_MAX = 200;
 const PARALLEL = 4;
@@ -16,8 +19,8 @@ const CONTEXT_CHARS = 200_000;
 
 // Pages keep changing after the first pass: content loads in, sections open, scripts rewrite
 // text. Changes are gathered until the page is quiet, then what changed is translated again.
-const SETTLE_MS = 300;
-const SETTLE_MAX_MS = 1500;
+const SETTLE_MS = 80;
+const SETTLE_MAX_MS = 400;
 // A block the page rewrites more often than this (a clock, a live counter) stays as the page has it.
 const CHURN_LIMIT = 5;
 const WATCH: MutationObserverInit = {
@@ -95,18 +98,22 @@ export class PageTranslator {
     this.firstPass = new Set(found.map((s) => s.id));
     const missing = this.readingOrder(this.queueKnown(found));
     this.flush();
+    // The screen being read goes out at once in small parallel batches that carry only the screen's
+    // own text, so they wait neither for the page brief nor for a long context. The rest follows in
+    // large chunks that read the whole page.
+    const visible = new Set(missing.filter((id) => onScreen(this.segments.get(id))));
+    const screen = missing.filter((id) => visible.has(id));
+    const rest = missing.filter((id) => !visible.has(id));
+    const screenPage = this.page(screen, true);
     let firstReview = Promise.resolve();
-    if (missing.length) {
-      const [first, ...rest] = this.chunks(missing);
-      let firstArrived!: () => void;
-      const arrived = new Promise<void>((r) => (firstArrived = r));
-      const firstDone = this.request({ kind: "translate", page: this.page(first!), ids: first! }, run, firstArrived).then(() => {
-        firstArrived();
-        firstReview = this.reviewUnreviewed(run, first!);
-      });
-      await arrived;
-      await Promise.all([firstDone, runLimited(rest.map((ids) => () => this.request({ kind: "translate", page: this.page(ids), ids }, run)), PARALLEL)]);
-    }
+    const screenDone = runLimited(
+      chunk(screen, 0, (id) => this.segments.get(id)?.source.length ?? 0, SCREEN_CHARS, SCREEN_MAX).map((ids) => () => this.request({ kind: "translate", page: screenPage, ids, screen: true }, run)),
+      SCREEN_PARALLEL,
+    ).then(() => {
+      firstReview = this.reviewUnreviewed(run, screen);
+    });
+    const restDone = runLimited(this.chunks(rest, 0).map((ids) => () => this.request({ kind: "translate", page: this.page(ids), ids }, run)), PARALLEL);
+    await Promise.all([screenDone, restDone]);
     if (run !== this.run || this.state === "error") return;
     this.setState(this.reviewing ? "reviewing" : "translating");
     await Promise.all([firstReview, this.reviewUnreviewed(run)]);
@@ -154,8 +161,8 @@ export class PageTranslator {
     return missing;
   }
 
-  private chunks(ids: number[]): number[][] {
-    return chunk(ids, FIRST_BATCH, (id) => this.segments.get(id)?.source.length ?? 0);
+  private chunks(ids: number[], first = FIRST_BATCH): number[][] {
+    return chunk(ids, first, (id) => this.segments.get(id)?.source.length ?? 0, CHUNK_CHARS, CHUNK_MAX);
   }
 
   private untrack(seg: Segment) {
@@ -300,7 +307,7 @@ export class PageTranslator {
   private async translateLater(ids: number[]) {
     const run = this.run;
     const ordered = this.readingOrder(ids);
-    await runLimited(this.chunks(ordered).map((batch) => () => this.request({ kind: "translate", page: this.page(batch), ids: batch }, run, undefined, true)), PARALLEL);
+    await runLimited(this.chunks(ordered).map((batch) => () => this.request({ kind: "translate", page: this.page(batch), ids: batch }, run, true)), PARALLEL);
     await this.reviewUnreviewed(run, ordered);
   }
 
@@ -321,15 +328,15 @@ export class PageTranslator {
       const t = this.known.get(seg.source);
       if (t) translations[seg.id] = t.text;
     }
-    return this.request({ kind: "review", page: this.page(ids), ids, translations }, run, undefined, true).finally(() => {
+    return this.request({ kind: "review", page: this.page(ids), ids, translations }, run, true).finally(() => {
       for (const id of ids) this.inFlightReview.delete(id);
     });
   }
 
-  /** The page as context for these ids: all of it, unless it is too long to send. */
-  private page(ids: number[]): PageDoc {
+  /** The page as context for these ids: all of it unless it is too long to send, or only these. */
+  private page(ids: number[], onlyThese = false): PageDoc {
     const wanted = new Set(ids);
-    let room = CONTEXT_CHARS;
+    let room = onlyThese ? 0 : CONTEXT_CHARS;
     const segments = [];
     for (const s of this.segments.values()) {
       if (!wanted.has(s.id) && s.source.length > room) continue;
@@ -340,7 +347,7 @@ export class PageTranslator {
   }
 
   /** Background work (review, text the page added later) never puts the page in an error state. */
-  private request(req: WorkRequest, run: number, onFirst?: () => void, background = false): Promise<void> {
+  private request(req: WorkRequest, run: number, background = false): Promise<void> {
     if (this.state === "off" || this.state === "error" || run !== this.run) return Promise.resolve();
     return new Promise((resolve) => {
       const port = browser.runtime.connect({ name: TRANSLATE_PORT });
@@ -350,7 +357,6 @@ export class PageTranslator {
       };
       this.ports.set(port, end);
       port.onMessage.addListener((e: TranslateEvent) => {
-        onFirst?.();
         if (e.type === "segment") {
           const seg = this.segments.get(e.id);
           if (!seg) return;
@@ -446,6 +452,12 @@ export class PageTranslator {
   }
 }
 
+function onScreen(seg: Segment | undefined): boolean {
+  if (!seg) return false;
+  const r = rectOf(seg);
+  return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+}
+
 function hasAncestorIn(el: Element, set: Set<Element>): boolean {
   for (let p = el.parentElement; p; p = p.parentElement) if (set.has(p)) return true;
   return false;
@@ -510,12 +522,12 @@ function scrollerOf(el: Element): Element {
   return document.scrollingElement ?? document.documentElement;
 }
 
-function chunk(ids: number[], first: number, sizeOf: (id: number) => number): number[][] {
-  const out = [ids.slice(0, first)];
+function chunk(ids: number[], first: number, sizeOf: (id: number) => number, maxChars: number, maxCount: number): number[][] {
+  const out = first ? [ids.slice(0, first)] : [];
   let current: number[] = [];
   let chars = 0;
   for (const id of ids.slice(first)) {
-    if (current.length && (chars + sizeOf(id) > CHUNK_CHARS || current.length >= CHUNK_MAX)) {
+    if (current.length && (chars + sizeOf(id) > maxChars || current.length >= maxCount)) {
       out.push(current);
       current = [];
       chars = 0;

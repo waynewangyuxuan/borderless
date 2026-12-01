@@ -31,7 +31,7 @@ export default defineBackground(() => {
       };
       try {
         const settings = await loadSettings();
-        if (req.kind === "translate") await translate(req.page, req.ids, settings, emit, abort.signal);
+        if (req.kind === "translate") await translate(req.page, req.ids, settings, emit, abort.signal, req.screen);
         else await review(req.page, req.ids, req.translations, settings, emit, abort.signal);
       } catch (err) {
         if (!abort.signal.aborted) emit({ type: "error", message: describe(err) });
@@ -72,7 +72,7 @@ export default defineBackground(() => {
   });
 
   // The local test harness drives tabs through the same path as the toolbar.
-  (globalThis as { borderless?: unknown }).borderless = { tabCall };
+  (globalThis as { borderless?: unknown }).borderless = { tabCall, syncAutoSites };
 });
 
 /**
@@ -111,7 +111,7 @@ async function syncAutoSites() {
   const existing = await browser.scripting.getRegisteredContentScripts({ ids: [AUTO_ID] });
   if (existing.length) await browser.scripting.unregisterContentScripts({ ids: [AUTO_ID] });
   if (!matches.length) return;
-  const script: Browser.scripting.RegisteredContentScript = { id: AUTO_ID, matches, js: [CONTENT], runAt: "document_idle", persistAcrossSessions: true };
+  const script: Browser.scripting.RegisteredContentScript = { id: AUTO_ID, matches, js: [CONTENT], runAt: "document_start", persistAcrossSessions: true };
   await browser.scripting.registerContentScripts([script]);
 }
 
