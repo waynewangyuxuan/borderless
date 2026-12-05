@@ -11,7 +11,11 @@
 - **不跳行**：译文比原文短，页面会变短，但你正在读的那段不会跑掉。
 - **快**：屏幕上能看到的部分先翻；整页内容走 prompt 缓存；翻过的段落永久缓存。
 
-## 安装（开发版）
+## 安装
+
+从 [Chrome 应用商店](https://chromewebstore.google.com/detail/olnmmnkfpaeplofagjninkmgimfodjde) 安装。Edge、Dia、Arc、Brave 这些 Chromium 内核的浏览器也能从这里装。首次安装会打开设置页，粘贴 DeepSeek API key 即可。
+
+## 从源码安装（开发版）
 
 ```bash
 npm install
